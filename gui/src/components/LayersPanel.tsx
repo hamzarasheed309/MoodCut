@@ -205,7 +205,7 @@ function LayerRow({ n, it, track, above, all, dur, dragging, setDragging }: { n:
             <Sw on={flag(it, "shy")} label="⛄" title="Shy: hidden from this list when Hide Shy Layers is on" onToggle={() => toggle("shy")} dim />
             {visual && <Sw on={flag(it, "effects", true)} label="fx" title="Effects switch: turn all of the layer's effects off or on" onToggle={() => toggle("effects", true)} />}
             {visual && <Sw on={flag(it, "mblur")} label="◔" title="Motion blur" onToggle={() => toggle("mblur")} />}
-            {it.kind !== "null" && <Sw on={is3d(it)} label="3D" title="3D layer: seen through cameras, lit by lights" onToggle={() => run(`layer ${it.id} 3d=${is3d(it) ? 0 : 1}`, true)} />}
+            {visual && <Sw on={is3d(it)} label="3D" title="3D layer: seen through cameras, lit by lights" onToggle={() => run(`layer ${it.id} 3d=${is3d(it) ? 0 : 1}`, true)} />}
             {visual && <Sw on={flag(it, "preserve")} label="T" title="Preserve Underlying Transparency: show only where the layers below are" onToggle={() => toggle("preserve")} />}
             {visual && <Sw on={flag(it, "guide")} label="G" title="Guide layer: shows in previews, never in renders" onToggle={() => toggle("guide")} />}
           </span>
@@ -339,7 +339,7 @@ export function LayersPanel() {
             Layer comp
           </span>
         ) : (
-          <button class="btn sm ghost" title="Make this an After Effects comp: every layer on its own track, new layers on top (comp set layers=1)" onClick={() => run(`comp set ${c.id} layers=1`)}>
+          <button class="btn sm" title="Make this an After Effects comp: every layer on its own track, new layers on top (comp set layers=1)" onClick={() => run(`comp set ${c.id} layers=1`)}>
             Make layer comp
           </button>
         )}

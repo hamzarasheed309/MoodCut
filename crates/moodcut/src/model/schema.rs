@@ -216,6 +216,9 @@ pub static TEXT: &[P] = &[
     p!("shadowY", Num, N(6.0), -500.0, 500.0, U::Px, "Shadow Y offset"),
     p!("shadowBlur", Num, N(14.0), 0.0, 200.0, U::Px, "Shadow blur radius"),
     p!("reveal", Num, N(1.0), 0.0, 1.0, U::Frac, "Fraction of characters visible (typewriter style; animate 0->1)"),
+    ps!("onPath", Str, S(""), "Text on a path: an SVG path in layer px ('M-400,0 C-200,-260 200,-260 400,0'); the letters follow it and align= picks start, center or end", ["textpath"]),
+    p!("pathOffset", Num, N(0.0), -INF, INF, U::Pct, "Text on a path: slide along it, % of its length (animate it to run the text along)", ["firstmargin"]),
+    ps!("pathPerp", Bool, B(true), "Text on a path: letters turn with the path", ["perpendicular"]),
 ];
 
 pub static SOLID: &[P] = &[

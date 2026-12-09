@@ -294,3 +294,67 @@ fn fused_grade_matches_effects_one_by_one() {
     assert_eq!(px(&fw, 2, 2), px(&frame(&project(base), 1.0), 2, 2), "outside the window is untouched");
     assert_ne!(px(&fw, w / 2, h / 2), px(&frame(&project(base), 1.0), w / 2, h / 2));
 }
+
+#[test]
+fn lights_light_3d_layers_only() {
+    let lit = |s: &str| frame(&project(&format!("comp set bg=none\nsolid #808080 w=400 h=300 3d=1 at=0 dur=2 as=card\n{s}")), 1.0);
+    let c0 = px(&lit(""), 160, 90);
+    // an ambient light at 50% halves the color
+    let c1 = px(&lit("light type=ambient intensity=50 at=0 dur=2"), 160, 90);
+    assert!((c1[0] as i32 - c0[0] as i32 / 2).abs() <= 3, "{c0:?} {c1:?}");
+    // a narrow spot aimed at the card lights its middle more than near its edge
+    let spot = lit("light type=spot cone=40 feather=20 pos=320,180 z=-600 poi=320,180 at=0 dur=2");
+    let (mid, edge) = (px(&spot, 160, 90), px(&spot, 70, 50));
+    assert!(mid[0] > edge[0] + 20, "{mid:?} {edge:?}");
+    assert_premul(&spot, "spot light");
+    // 2D layers ignore lights
+    let flat = frame(&project("comp set bg=none\nsolid #808080 w=400 h=300 at=0 dur=2\nlight type=ambient intensity=10 at=0 dur=2"), 1.0);
+    assert_eq!(px(&flat, 160, 90)[0], 128);
+}
+
+#[test]
+fn a_card_casts_a_shadow_on_the_wall_behind_it() {
+    let wall = "comp set bg=none\nsolid #ffffff w=1200 h=700 z=200 3d=1 at=0 dur=2 as=wall\nlight type=ambient intensity=20 at=0 dur=2\nlight type=point pos=320,180 z=-400 shadows=1 at=0 dur=2";
+    let without = frame(&project(wall), 1.0);
+    let with = frame(&project(&format!("{wall}\nsolid #ff0000 w=120 h=120 z=-100 3d=1 castShadows=on at=0 dur=2")), 1.0);
+    // the card covers 36 px around the center, its shadow on the wall reaches 45 px
+    let (a, b) = (px(&without, 201, 90), px(&with, 201, 90));
+    assert!(b[1] + 40 < a[1], "lit {a:?}, shadowed {b:?}");
+}
+
+#[test]
+fn extrusion_shows_the_sides_of_turned_type() {
+    let flat = opaque_px(&frame(&project("comp set bg=none\ntext 'MOOD' size=120 3d=1 ry=40 at=0 dur=1"), 0.5));
+    let deep = opaque_px(&frame(&project("comp set bg=none\ntext 'MOOD' size=120 3d=1 ry=40 extrude=80 at=0 dur=1"), 0.5));
+    assert!(deep > flat, "{flat} {deep}");
+}
+
+#[test]
+fn text_follows_a_path() {
+    let p = project("comp set bg=none\ntext 'ALONG' size=40 onPath='M-200,100 L200,-100' at=0 dur=1 as=t");
+    let pm = frame(&p, 0.5);
+    assert!(opaque_px(&pm) > 50);
+    assert_premul(&pm, "text on a path");
+    let b = layer_geom(&p, p.main_comp().unwrap(), p.item("t").unwrap(), 0.5).unwrap().bbox();
+    assert!(b.2 - b.0 > 400.0, "the path's box: {b:?}");
+}
+
+#[test]
+fn particles_are_the_same_every_time_a_frame_renders() {
+    let p = project("comp set bg=none\nsolid #000000 at=0 dur=3 as=s\nfx s particles rate=50 paint=replace");
+    let a = frame(&p, 1.5);
+    assert!(opaque_px(&a) > 20);
+    assert_eq!(a.data(), frame(&p, 1.5).data());
+}
+
+#[test]
+fn preserve_transparency_and_solo_switches() {
+    // a full-frame red layer with preserve=1 shows only over the white box below it
+    let pm = frame(&project("comp set bg=none\nsolid #ffffff w=100 h=100 at=0 dur=1\nsolid #ff0000 at=0 dur=1 preserve=1"), 0.5);
+    assert_eq!(px(&pm, 160, 90), [255, 0, 0, 255]);
+    assert_eq!(px(&pm, 10, 10)[3], 0);
+    // while one layer is soloed the others don't show
+    let pm = frame(&project("comp set bg=none\nsolid #ffffff at=0 dur=1\nsolid #ff0000 w=100 h=100 at=0 dur=1 solo=1"), 0.5);
+    assert_eq!(px(&pm, 10, 10)[3], 0);
+    assert_eq!(px(&pm, 160, 90), [255, 0, 0, 255]);
+}

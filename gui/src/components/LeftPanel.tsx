@@ -181,6 +181,12 @@ export function ProjectPanel() {
 }
 
 /** Effects & Presets: effects, transitions, animations, titles, looks, audio effects, sound FX, generators. */
+/** Where an effect category first appears in the catalog. */
+function catOrder(list: { cat?: string }[], c?: string): number {
+  const i = list.findIndex((e) => e.cat === c);
+  return i < 0 ? list.length : i;
+}
+
 export function EffectsPanel() {
   const cat = catalog.value;
   const [q, setQ] = useState("");
@@ -197,7 +203,8 @@ export function EffectsPanel() {
   const match = (s: string) => !q || s.toLowerCase().includes(q.toLowerCase());
   const at = () => fmtNum(playhead.peek(), 4);
   const secs: Record<string, { name: string; desc: string; cat?: string; act: () => void }[]> = {
-    effects: cat.effects.map((e) => ({ name: e.name, desc: e.desc, cat: e.cat, act: () => need("an effect") && run(`fx ${selection.value.join(",")} ${e.name}`) })),
+    // grouped by category, in the order categories first appear
+    effects: [...cat.effects].sort((x, y) => catOrder(cat.effects, x.cat) - catOrder(cat.effects, y.cat)).map((e) => ({ name: e.name, desc: e.desc, cat: e.cat, act: () => need("an effect") && run(`fx ${selection.value.join(",")} ${e.name}`) })),
     transitions: cat.transitions.map((t) => ({ name: t.name, desc: t.desc, act: () => need("a transition") && run(`tr ${target} ${t.name} 0.6`) })),
     animations: [...cat.anims, ...cat.text_anims.map((a) => ({ ...a, desc: "text: " + a.desc }))].map((a) => ({ name: a.name, desc: a.desc, act: () => need("an animation") && run(`anim ${selection.value.join(",")} ${a.name.split("|")[0]}`) })),
     titles: cat.templates.map((t) => ({ name: t.name, desc: `${t.desc} · ${t.params}`, act: () => run(`title ${t.name} at=${at()}`) })),

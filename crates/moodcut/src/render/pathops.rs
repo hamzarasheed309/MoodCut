@@ -319,3 +319,54 @@ mod tests {
         assert!((b.width() - 100.0).abs() < 0.5 && (b.height() - 50.0).abs() < 0.5);
     }
 }
+
+/// Arc-length table of a path (its subpaths one after another), for placing
+/// things along it (text on a path).
+pub struct ArcTable {
+    pts: Vec<P2>,
+    cum: Vec<f32>,
+}
+
+impl ArcTable {
+    pub fn new(path: &Path) -> ArcTable {
+        let mut pts: Vec<P2> = vec![];
+        for s in subs_of(path) {
+            for q in polyline(&s) {
+                if pts.last().is_none_or(|l| dist(*l, q) > 1e-4) {
+                    pts.push(q);
+                }
+            }
+        }
+        let mut cum = vec![0.0f32; pts.len()];
+        for i in 1..pts.len() {
+            cum[i] = cum[i - 1] + dist(pts[i - 1], pts[i]);
+        }
+        ArcTable { pts, cum }
+    }
+
+    pub fn len(&self) -> f32 {
+        self.cum.last().copied().unwrap_or(0.0)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.pts.len() < 2
+    }
+
+    /// The point at distance `s` along the path and the path's direction there
+    /// (radians); beyond either end it continues straight.
+    pub fn at(&self, s: f32) -> (P2, f32) {
+        if self.pts.len() < 2 {
+            return (self.pts.first().copied().unwrap_or((0.0, 0.0)), 0.0);
+        }
+        let n = self.pts.len();
+        let i = match self.cum.binary_search_by(|c| c.total_cmp(&s)) {
+            Ok(i) => i.clamp(1, n - 1),
+            Err(i) => i.clamp(1, n - 1),
+        };
+        let (a, b) = (self.pts[i - 1], self.pts[i]);
+        let seg = (self.cum[i] - self.cum[i - 1]).max(1e-6);
+        let t = (s - self.cum[i - 1]) / seg;
+        let ang = (b.1 - a.1).atan2(b.0 - a.0);
+        ((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t), ang)
+    }
+}

@@ -676,6 +676,15 @@ impl<'a> Geo<'a> {
                 if lay.glyphs.is_empty() {
                     return None;
                 }
+                // text on a path: the path's box, with room for the letters
+                let op = ev.str(&it.props, "onPath");
+                if !op.trim().is_empty() {
+                    if let Some(pp) = shapes::parse_svg_path(&op, 1.0, 1.0, 0.0, 0.0) {
+                        let b = pp.bounds();
+                        let pad = st.size * 1.2;
+                        return Some(LBounds { x: b.x() - pad, y: b.y() - pad, w: b.width() + pad * 2.0, h: b.height() + pad * 2.0 });
+                    }
+                }
                 Some(LBounds { x: 0.0, y: 0.0, w: lay.w.max(1.0), h: lay.h.max(1.0) })
             }
             ItemKind::Shape => {
@@ -1198,7 +1207,11 @@ impl<'a> CompR<'a> {
         let sw = ev.f(p, "strokeW");
         let bg = ev.color(p, "bg");
         let bounds = Rect::from_xywh(0.0, 0.0, lay.w.max(1.0), lay.h.max(1.0)).unwrap();
-        if bg.a > 0.0 {
+        // text on a path (After Effects' Path Options)
+        let on_path = ev.str(p, "onPath");
+        let track = if on_path.trim().is_empty() { None } else { shapes::parse_svg_path(&on_path, 1.0, 1.0, 0.0, 0.0).map(|pp| super::pathops::ArcTable::new(&pp)).filter(|t| !t.is_empty()) };
+        let (path_off, perp) = (ev.f(p, "pathOffset"), ev.bool(p, "pathPerp"));
+        if bg.a > 0.0 && track.is_none() {
             let mut paint = Paint { anti_alias: true, ..Default::default() };
             paint.set_color(bg.to_skia());
             let rad = ev.f(p, "bgRadius");
@@ -1211,7 +1224,7 @@ impl<'a> CompR<'a> {
         let states = text::glyph_states(&lay, it, tl, x.seed);
         let reveal = ev.f(p, "reveal").clamp(0.0, 1.0);
         let n_vis = if reveal >= 0.9999 { usize::MAX } else { (reveal * lay.n_chars as f32 + 1e-4).floor() as usize };
-        let animated = states.iter().any(|s| !s.is_identity()) || n_vis != usize::MAX;
+        let animated = states.iter().any(|s| !s.is_identity()) || n_vis != usize::MAX || track.is_some();
         let stroke = Stroke { width: sw * 2.0, line_join: resvg::tiny_skia::LineJoin::Round, line_cap: resvg::tiny_skia::LineCap::Round, ..Default::default() };
         let has_stroke = stroke_c.a > 0.0 && sw > 0.0;
         if !animated {
@@ -1238,7 +1251,25 @@ impl<'a> CompR<'a> {
                 if s.opacity <= 0.002 {
                     continue;
                 }
-                let gm = m.pre_concat(text::glyph_transform(&lay, gi, s, st.align));
+                let gt = text::glyph_transform(&lay, gi, s, st.align);
+                let gm = match &track {
+                    Some(tb) => {
+                        let line = &lay.lines[g.line];
+                        let l = tb.len();
+                        let start = match st.align {
+                            0 => 0.0,
+                            2 => l - line.w,
+                            _ => (l - line.w) / 2.0,
+                        } + path_off / 100.0 * l;
+                        let ((px, py), ang) = tb.at(start + (g.cx - line.x));
+                        let mut pt = Transform::from_translate(px, py);
+                        if perp {
+                            pt = pt.pre_rotate(ang.to_degrees());
+                        }
+                        m.pre_concat(pt.pre_translate(-g.cx, -(line.top + line.h / 2.0))).pre_concat(gt)
+                    }
+                    None => m.pre_concat(gt),
+                };
                 let base = match s.color {
                     Some((c, a)) => color.lerp(&c, a),
                     None => color,

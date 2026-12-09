@@ -352,6 +352,7 @@ Per-character animators: enter=<preset> exit=<preset> or `anim <text> <preset>`;
 Animator kinds: in (from props -> normal), out (normal -> props), loop (wave: x/y/rot amplitude, freq, phase), hl (highlight units at times= list, karaoke),
  range (After Effects' range selector: the props apply to the units between start and end % plus offset %, shaped square|rampup|rampdown|triangle|round|smooth, times amount; keyframe offset or start/end: anim t5 rangeIn, or set t5.x1 kind=range shape=smooth end=30 then kf t5.x1 offset 0:-30 1.2:100@outCubic),
  wiggle (wiggly selector: units take the props by a random, smoothly changing amount: wiggles per second, correlation %), decode (characters scramble through chars= until their turn: anim t5 decode).
+Text on a path: text 'ALONG THE CURVE' onPath='M-400,0 C-200,-260 200,-260 400,0' align=left, then kf <text> pathOffset 0:0 3:60 runs it along (pathPerp=0 keeps letters upright; the path is in layer px around the layer position).
 Animator props: unit char|word|line, order forward|reverse|center|edges|random, stagger, dur, delay, ease, times, opacity x y scale rot blur tracking color freq phase.
 Captions: `captions <clip> style=bold|box|minimal|neon words=3 hl=#ffd60a` (needs analyze transcript).";
 
@@ -456,7 +457,16 @@ pub fn help(topic: &str) -> String {
         "effects" | "fx" | "videofx" => {
             let mut s = String::from("fx <id> <effect> [param=value...]  (params are animatable via kf <id>.fN <param> ...). Spatial params in comp px. Effects run top to bottom; reorder with fx <id.fN> up|down.\nAfter Effects / Premiere names work as aliases (gaussian blur, keylight, fractal noise, turbulent displace, venetian blinds, motion tile...). [transition] effects hide the layer as completion goes 0->100; [time] effects change when frames are taken.\n");
             let mut cat = "";
+            // grouped by category, in the order categories first appear
+            let mut cats: Vec<&str> = vec![];
             for e in schema::EFFECTS {
+                if !cats.contains(&e.cat) {
+                    cats.push(e.cat);
+                }
+            }
+            let mut sorted: Vec<&schema::EffectDef> = schema::EFFECTS.iter().collect();
+            sorted.sort_by_key(|e| cats.iter().position(|c| *c == e.cat).unwrap_or(usize::MAX));
+            for e in sorted {
                 if e.cat != cat {
                     cat = e.cat;
                     s.push_str(&format!("[{}]{}\n", cat, if e.engine == Engine::Ff { " decode-time, video clips only, static params" } else { "" }));
