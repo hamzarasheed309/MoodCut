@@ -122,7 +122,9 @@ impl<'a> Exec<'a> {
             "comp" | "nested" | "precomp" => it.kind == ItemKind::Comp,
             "null" => it.kind == ItemKind::Null,
             "camera" => it.kind == ItemKind::Camera,
-            other => bail!("unknown kind '{other}' (clip video audio image graphic text shape solid adjust comp null camera)"),
+            "light" | "lights" => it.kind == ItemKind::Light,
+            "3d" => it.props.get("3d").is_some_and(|a| a.v.bool()) || ["rx", "ry", "z"].iter().any(|k| it.props.get(*k).is_some_and(|a| a.is_animated() || a.v.num().abs() > 1e-9)),
+            other => bail!("unknown kind '{other}' (clip video audio image graphic text shape solid adjust comp null camera light 3d)"),
         })
     }
 

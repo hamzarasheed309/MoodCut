@@ -69,6 +69,10 @@ pub fn item_line(p: &Project, it: &Item) -> String {
         ItemKind::Adjust => s.push_str(" adjust"),
         ItemKind::Null => s.push_str(" null"),
         ItemKind::Camera => s.push_str(" camera"),
+        ItemKind::Light => {
+            let ty = it.props.get("type").map(|a| a.v.str()).unwrap_or_else(|| "spot".into());
+            let _ = write!(s, " light {ty}");
+        }
         ItemKind::Comp => {
             let _ = write!(s, " comp {}", it.src.clone().unwrap_or_default());
         }

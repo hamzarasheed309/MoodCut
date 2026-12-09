@@ -63,6 +63,10 @@ pub fn margin(e: &Effect, ev: &Ev, scale: f32) -> f32 {
         "rgbsplit" => pe.f(p, "amount"),
         "glitch" => 40.0 * pe.f(p, "amount"),
         "wave" => pe.f(p, "amp"),
+        "growbounds" => pe.f(p, "pixels"),
+        "maskstroke" | "vegas" => pe.f(p, "width") + pe.f(p, "glow") * 2.0,
+        "radialshadow" => pe.f(p, "soft") * 2.0 + 40.0,
+        "innerglow" | "satin" => 0.0,
         _ => 0.0,
     };
     m.max(0.0) * scale
@@ -299,7 +303,12 @@ pub fn apply(e: &Effect, lb: &mut LayerBuf, cx: &FxCtx) {
     }
     let ev = params_ev(cx, def);
     let p = &e.props;
-    if super::fx_color::apply(def.name, &ev, p, lb.pm.make_mut()) || super::fx_distort::apply(def.name, &ev, p, lb, cx) || super::fx_stylize::apply(def.name, &ev, p, lb, cx) {
+    if super::fx_color::apply(def.name, &ev, p, lb.pm.make_mut())
+        || super::fx_distort::apply(def.name, &ev, p, lb, cx)
+        || super::fx_stylize::apply(def.name, &ev, p, lb, cx)
+        || super::fx_ae::apply(def.name, &ev, p, lb, cx)
+        || super::fx_gen::apply(def.name, &ev, p, lb, cx)
+    {
         return;
     }
     let s = cx.scale;

@@ -438,9 +438,14 @@ impl<'a> Exec<'a> {
     }
 
     /// Lowest track (>= min_idx) of `kind` free in [a,b); creates tracks as needed.
+    /// In a layer comp every new visual layer gets a new track on top.
     pub fn pick_track(&mut self, kind: TrackKind, a: f64, b: f64, min_idx: usize) -> String {
         let ci = self.ci();
         let count = self.p.comps[ci].track_count(kind);
+        if kind == TrackKind::Video && self.p.comps[ci].layers {
+            let top = self.p.comps[ci].vtracks().filter(|t| !t.items.is_empty()).map(|t| t.index()).max().unwrap_or(0);
+            return self.p.comps[ci].ensure_track(kind, top + 1);
+        }
         for idx in min_idx.max(1)..=count + 1 {
             let id = self.p.comps[ci].ensure_track(kind, idx);
             let t = self.p.comps[ci].track(&id).unwrap();
@@ -729,7 +734,22 @@ impl<'a> Exec<'a> {
 
     pub fn cmd(&mut self, c: &Cmd) -> Result<()> {
         let mut a = A::new(c);
+        // After Effects' lock switch: a locked layer refuses edits (but can be unlocked)
+        const EDITS: &[&str] = &[
+            "set", "kf", "key", "keys", "kf+", "kf-", "expr", "expression", "anim", "animate", "fx", "effect", "mask", "move", "mv", "trim", "cut", "split", "razor", "slip", "slide", "speed", "reverse", "freeze",
+            "del", "delete", "rm", "remove", "replace", "fit", "fade", "color", "lut", "parent", "matte", "trackmatte", "nudge", "name", "rename", "tr", "transition", "stabilize", "track", "node",
+        ];
+        if EDITS.contains(&c.verb.as_str()) {
+            let unlocking = c.args.iter().any(|t| matches!(t, Tok::KV(k, _) if k.eq_ignore_ascii_case("lock") || k.eq_ignore_ascii_case("locked")));
+            if let (false, Some(spec)) = (unlocking, a.pos.first()) {
+                if !(c.verb == "track" && parse_track_spec(spec).is_some()) {
+                    self.check_locked(spec)?;
+                }
+            }
+        }
         match c.verb.as_str() {
+            "layer" | "layers" => self.c_layer(&mut a),
+            "link" | "pickwhip" => self.c_link(&mut a),
             "import" => self.c_import(&mut a),
             "tag" => self.c_tag(&mut a, true),
             "untag" => self.c_tag(&mut a, false),
@@ -739,6 +759,7 @@ impl<'a> Exec<'a> {
             "comp" | "seq" | "sequence" => self.c_comp(&mut a),
             "track" => self.c_track(&mut a),
             "camtrack" | "cameratrack" | "track3d" | "3dtrack" | "solvecamera" => self.c_camtrack(&mut a),
+            "stabilize" | "stabilise" | "warpstab" | "warpstabilizer" => self.c_stabilize(&mut a),
             "node" | "nodes" => self.c_node(&mut a),
             "grade" => self.c_grade(&mut a),
             "bus" => self.c_bus(&mut a),
@@ -801,6 +822,7 @@ impl<'a> Exec<'a> {
             "keep" | "roughcut" => self.c_keep(&mut a),
             "null" => self.c_null(&mut a, false),
             "camera" | "cam" => self.c_null(&mut a, true),
+            "light" | "lights" => self.c_light(&mut a),
             "roll" | "rolling" => self.c_roll(&mut a),
             "lift" => self.c_lift(&mut a, false),
             "extract" => self.c_lift(&mut a, true),
@@ -868,6 +890,7 @@ impl<'a> Exec<'a> {
             "new" | "add" => {
                 let (mut w, mut h, mut fps) = (self.comp().w, self.comp().h, self.comp().fps);
                 let mut name = None;
+                let layer_comp = a.flag("layers") || a.flag("ae") || a.take(&["layers", "mode"]).is_some_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "on" | "layers" | "ae"));
                 if let Some(like) = a.take(&["like"]) {
                     let c = self.p.comp(&like).ok_or_else(|| anyhow!("unknown comp '{like}'"))?;
                     (w, h, fps) = (c.w, c.h, c.fps);
@@ -907,8 +930,9 @@ impl<'a> Exec<'a> {
                 if let Some(bg) = a.take(&["bg"]) {
                     c.bg = crate::model::value::Color::parse(&bg)?;
                 }
+                c.layers = layer_comp;
                 self.p.comps.push(c);
-                self.note(format!("+{id} '{name}' {w}x{h}@{} (active)", fmt_num(fps)));
+                self.note(format!("+{id} '{name}' {w}x{h}@{} (active{})", fmt_num(fps), if layer_comp { ", layer comp" } else { "" }));
                 self.comp = id.clone();
                 self.created.push(id);
             }
@@ -944,6 +968,12 @@ impl<'a> Exec<'a> {
                         "name" => c.name = v.clone(),
                         "bg" => c.bg = crate::model::value::Color::parse(&v)?,
                         "shutter" => c.shutter = v.parse()?,
+                        "layers" | "mode" => {
+                            c.layers = matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "on" | "layers" | "ae");
+                            if c.layers {
+                                super::layers::one_per_track(c);
+                            }
+                        }
                         "work" | "workarea" => {
                             c.work = match v.to_ascii_lowercase().as_str() {
                                 "none" | "off" | "clear" => None,
@@ -968,7 +998,7 @@ impl<'a> Exec<'a> {
                                 })
                             }
                         }
-                        other => bail!("unknown comp setting '{other}' (w h size fps name bg dur shutter work)"),
+                        other => bail!("unknown comp setting '{other}' (w h size fps name bg dur shutter work layers)"),
                     }
                     changes.push(key);
                 }

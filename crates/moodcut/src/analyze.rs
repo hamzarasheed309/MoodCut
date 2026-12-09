@@ -23,6 +23,7 @@ pub const KINDS: &[(&str, &str)] = &[
     ("dynamics", "integrated/short-term/momentary LUFS, loudness range, true peak"),
     ("camtrack", "3D camera solve: camera path, focal length and 3D track points (run it with the camtrack verb)"),
     ("planar", "planar (perspective) track of a region (run it with track ... mode=perspective)"),
+    ("stabilize", "Warp Stabilizer motion analysis: the camera's motion frame to frame (run it with the stabilize verb)"),
 ];
 
 fn ffargs(v: &[&str]) -> Vec<String> {
@@ -599,6 +600,7 @@ pub fn run(ff: &Ff, path: &str, dur: f64, kind: &str, opts: &BTreeMap<String, St
         "track" => track(ff, path, dur, opts),
         "planar" => planar(ff, path, dur, opts),
         "camtrack" | "camera" | "3dtrack" => camtrack(ff, path, dur, opts),
+        "stabilize" | "warpstab" | "stabilise" => stabilize(ff, path, dur, opts),
         "trace" => trace(ff, path, opts),
         "audiostats" | "noise" | "spectrum" | "dynamics" => {
             let t0 = f("t0", 0.0).max(0.0);
@@ -654,6 +656,73 @@ fn gray_stream(ff: &Ff, path: &str, t0: f64, t1: f64, fps: f64, w: usize, h: usi
 
 fn r6(v: f64) -> f64 {
     (v * 1e6).round() / 1e6
+}
+
+/// Warp Stabilizer analysis: features are tracked over the whole frame and
+/// every frame's motion from the previous one is fitted with RANSAC, both as
+/// a similarity and as a homography, so moving subjects don't count. Options:
+/// `t0`/`t1` (source range), the media's `mw`, `mh`, `fps`. Frames are
+/// `[t, a, b, tx, ty, h00..h21, share of agreeing features]`, coordinates
+/// in fractions of the analyzed width.
+fn stabilize(ff: &Ff, path: &str, dur: f64, opts: &BTreeMap<String, String>) -> Result<Value> {
+    use crate::render::klt::FeatureTracker;
+    use crate::render::planar::{self as pl, Model};
+    let num = |k: &str, d: f64| opts.get(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(d);
+    let (mw, mh) = (num("mw", 1920.0).max(2.0), num("mh", 1080.0).max(2.0));
+    let fps = num("fps", 30.0).clamp(1.0, 120.0);
+    let t0 = num("t0", 0.0).max(0.0);
+    let t1 = num("t1", dur).min(if dur > 0.0 { dur } else { f64::INFINITY });
+    if t1 <= t0 {
+        bail!("empty stabilizing range");
+    }
+    if t1 - t0 > 600.0 {
+        bail!("stabilize at most 10 minutes at a time (this is {:.0} s); cut the clip first", t1 - t0);
+    }
+    let w = (mw.min(640.0) as usize / 2 * 2).max(64);
+    let h = ((w as f64 * mh / mw / 2.0).round() as usize * 2).max(32);
+    let mut ft = FeatureTracker::new(w, h, 400);
+    let n = gray_stream(ff, path, t0, t1, fps, w, h, |g| ft.push(g, None))?;
+    if n < 2 {
+        bail!("only {n} frames decoded between {t0:.2} and {t1:.2} s; stabilizing needs at least 2");
+    }
+    // feature pairs between each frame and the one before it
+    let mut pairs: Vec<(Vec<(f64, f64)>, Vec<(f64, f64)>)> = vec![(vec![], vec![]); n];
+    for tr in &ft.tracks {
+        for win in tr.windows(2) {
+            let (a, b) = (win[0], win[1]);
+            let f = b.0 as usize;
+            if f < n && a.0 + 1 == b.0 {
+                pairs[f].0.push((a.1 as f64, a.2 as f64));
+                pairs[f].1.push((b.1 as f64, b.2 as f64));
+            }
+        }
+    }
+    let wf = w as f64;
+    let thr = (wf / 400.0).max(1.0);
+    let mut frames = vec![];
+    for (k, (src, dst)) in pairs.iter().enumerate().skip(1) {
+        let t = r6(t0 + k as f64 / fps);
+        let sim = pl::ransac(Model::Similarity, src, dst, thr);
+        let hom = if src.len() >= 8 { pl::ransac(Model::Perspective, src, dst, thr) } else { None };
+        let share = sim.as_ref().map(|(_, inl)| inl.iter().filter(|x| **x).count() as f64 / src.len().max(1) as f64).unwrap_or(0.0);
+        // pixels -> fractions of the width
+        let (a, b, tx, ty) = match &sim {
+            Some((m, _)) => (m[0][0], m[1][0], m[0][2] / wf, m[1][2] / wf),
+            None => (1.0, 0.0, 0.0, 0.0),
+        };
+        let hm = match &hom {
+            Some((m, _)) if m[2][2].abs() > 1e-12 => {
+                let m = m.map(|r| r.map(|v| v / m[2][2]));
+                [m[0][0], m[0][1], m[0][2] / wf, m[1][0], m[1][1], m[1][2] / wf, m[2][0] * wf, m[2][1] * wf]
+            }
+            _ => [a, -b, tx, b, a, ty, 0.0, 0.0],
+        };
+        let mut row = vec![json!(t), json!(r6(a)), json!(r6(b)), json!(r6(tx)), json!(r6(ty))];
+        row.extend(hm.iter().map(|v| json!(r6(*v))));
+        row.push(json!((share * 1000.0).round() / 1000.0));
+        frames.push(Value::Array(row));
+    }
+    Ok(json!({"kind": "stabilize", "w": w, "h": h, "fps": fps, "t0": t0, "frames": frames}))
 }
 
 /// 3D camera tracking (see `render::sfm`): features are tracked through the

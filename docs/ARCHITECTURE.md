@@ -165,8 +165,8 @@ the requests (1.3.x ran OmniVoice in a local Python environment; 1.4.0 removed i
 ```
 Project ─ media[] (m1…: probed path, kind, size, fps, duration, audio layout)
         ─ comps[] (s1…: size, fps, background, markers, work area, master audio)
-             └─ tracks[] (V1… bottom→top, A1…; hidden/locked/mute/solo/gain)
-                   └─ items[] (c clip, t text, g shape, o solid, j adjustment, n nested comp, l null, k camera)
+             └─ tracks[] (V1… bottom→top, A1…; hidden/locked/mute/solo/gain); a layer comp (`layers`) keeps one layer per track
+                   └─ items[] (c clip, t text, g shape, o solid, j adjustment, n nested comp, l null, k camera, i light)
                         props:  name → Anim (static value | keyframes with easing | expression)
                         fx[] / afx[] (f1…), masks[] (m1…), shapes[] (s1…), text animators[] (x1…)
                         transitions, parent, track matte, speed/remap
@@ -215,7 +215,28 @@ Per output frame, `comp.rs` evaluates each visible layer bottom-up:
 3. **Effects, masks and mattes** run on that buffer. 3D layers and corner pins use a perspective warp.
 4. **Blend** into the frame with the layer's blend mode (32 modes, including stencil/silhouette), using parallel
    premultiplied loops. 3D layers are drawn back to front as seen from the active camera; 2D layers keep track
-   order. Transitions composite both sides with their own progress curve.
+   order. Transitions composite both sides with their own progress curve. Layer switches act here: solo hides the
+   rest, guide layers skip exports, and Preserve Underlying Transparency keeps a running coverage of the layers
+   below (the background excluded) to stencil a layer into it.
+
+**3D** (`light3d.rs`): a 3D layer's world matrix is its own transform under its parents' (a 3D parent turns its
+children in depth, so camera and light rigs on nulls work); its four world corners are projected through the camera
+and the flat layer is warped onto them. With light layers present, each pixel of a 3D layer is traced back to its
+point on the layer's plane and lit (ambient, Lambert diffuse, Blinn specular with shininess and metal, spot cones
+with feather, falloff); shadows are found by tracing toward each shadow-casting light against the other casters'
+planes and sampling their alpha (blurred by the light's diffusion). Depth of field blurs a layer by its circle of
+confusion, per pixel in depth bands when it spans a range of depths (floors). Extrusion stacks the layer's
+silhouette along its normal behind the front face.
+
+**Warp Stabilizer** (`render/stab.rs`, `ops/stabilize.rs`): the analysis tracks KLT features over the whole frame and
+fits each frame's motion from the previous one with RANSAC, as a similarity and a homography; the result lives in
+the project (`Project::stabs`). At render time the camera path is integrated, smoothed with a gaussian (or locked to
+the middle frame), and each decoded frame is warped by the correction; framing computes the smallest zoom that hides
+the edges in every frame. Settings change without a new analysis.
+
+**Expressions** reach other layers through a scope the renderer puts in the expression context: `l1.rot`,
+`c2.f1.value` and `f1` resolve to that layer's property or effect value at the same comp time, with a depth limit
+that cuts loops (`link` writes them).
 
 The frame buffer is shared, not copied, between steps where possible (`Arc` frames, zero-copy for unscaled
 layers). LUTs use a fixed-point 3D table, and vignette masks and fonts are cached.
@@ -448,6 +469,10 @@ crates/moodcut/src/
   clients.rs       AI app registration: Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, LM Studio, Gemini, Codex
   brand.rs         the logo and the generator for icons, .ico and installer art
   render/proxy.rs  preview proxies: heavy-footage detection, background builds, Toggle Proxies
+  render/light3d.rs 3D world matrices, lights, materials, shadows, depth of field
+  render/stab.rs   Warp Stabilizer corrections and frame warp
+  render/fx_ae.rs, fx_gen.rs, pathops.rs  After Effects effects, generators and particles, shape path operators
+  ops/layers.rs, three_d.rs, stabilize.rs  layer stack and switches, links, lights, the stabilize verb
 assets/gfx_shim.js virtual clock injected into HTML graphics
 assets/gfx_preview.js bridge that lets the editor drive a graphic's live preview
 installer/         Inno Setup script and wizard artwork; install.ps1 / install.sh at the root are the one-liners

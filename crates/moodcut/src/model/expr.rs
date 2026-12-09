@@ -20,6 +20,33 @@ pub struct ExprCtx {
     pub cw: f64,
     pub ch: f64,
     pub seed: u64,
+    /// Where references to other layers and effects (`l1.rot`, `c2.f1.value`,
+    /// `f1`) are looked up while rendering; None while only checking syntax.
+    pub scope: Option<Scope>,
+}
+
+/// The layer an expression belongs to, its comp and project, for After
+/// Effects-style links (the pick whip): `l1.rot`, `t3.pos[0]`, `c2.f1.value`,
+/// `this.f2` (an expression control's value). `resolve` (set by the
+/// renderer) reads a reference at the expression's item-local time.
+#[derive(Clone, Copy)]
+pub struct Scope {
+    pub p: *const super::project::Project,
+    pub comp: *const super::project::Comp,
+    pub item: *const super::project::Item,
+    pub resolve: fn(&Scope, &str, f64) -> Option<Val>,
+}
+
+// SAFETY: a Scope only lives inside an ExprCtx made for one evaluation pass by
+// the renderer, which borrows the project, comp and item it points to for
+// longer than that context exists; they are only read.
+unsafe impl Send for Scope {}
+unsafe impl Sync for Scope {}
+
+impl std::fmt::Debug for Scope {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Scope")
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -399,7 +426,15 @@ impl<'a> Env<'a> {
             "pi" | "PI" | "Math.PI" => std::f64::consts::PI,
             "e" | "E" => std::f64::consts::E,
             "seed" => (c.seed % 100000) as f64,
-            _ => bail!("unknown variable '{name}' (have: time, value, dur, fps, frame, index, w, h, cw, ch, pi)"),
+            // a link to another layer's property or an effect's value
+            _ if name.contains('.') || name.starts_with('f') && name[1..].chars().all(|ch| ch.is_ascii_digit()) && name.len() > 1 => {
+                let Some(sc) = &c.scope else { return Ok(EV::N(0.0)) };
+                return match (sc.resolve)(sc, name, self.time) {
+                    Some(v) => Ok(val_to_ev(&v)),
+                    None => bail!("'{name}' isn't a layer property or effect value here (like l1.rot, c2.f1.value, f1)"),
+                };
+            }
+            _ => bail!("unknown variable '{name}' (have: time, value, dur, fps, frame, index, w, h, cw, ch, pi, and links like l1.rot or f1)"),
         }))
     }
 

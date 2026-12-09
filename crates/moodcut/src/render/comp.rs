@@ -8,6 +8,7 @@ use super::eval::{hash_str, Ev};
 use super::masks::{self, LBounds};
 use super::matte;
 use super::grade;
+use super::light3d::{self, Plane};
 use super::pixel::{self, blur_pixmap, lerp_into, src_over, IRect, LayerBuf, Pm};
 use super::shapes;
 use super::text::{self, TextStyle};
@@ -109,9 +110,14 @@ pub fn render_frame(rc: &RenderCtx, comp_id: &str, t: f64, scale: f32) -> Result
     let comp = rc.p.comp(comp_id).ok_or_else(|| anyhow!("no comp {comp_id}"))?;
     let (w, h) = out_size(comp, scale);
     let mut out = Pixmap::new(w, h).ok_or_else(|| anyhow!("bad output size"))?;
-    let cr = CompR { rc, comp, sx: w as f32 / comp.w as f32, sy: h as f32 / comp.h as f32, ow: w as i32, oh: h as i32, path: String::new(), depth: 0 };
+    let cr = CompR { rc, comp, sx: w as f32 / comp.w as f32, sy: h as f32 / comp.h as f32, ow: w as i32, oh: h as i32, path: String::new(), depth: 0, scene: Default::default() };
     cr.render(t, &mut out)?;
     Ok(out)
+}
+
+/// The layer's effects switch (After Effects' fx): off turns all its effects off.
+fn fx_enabled(it: &Item) -> bool {
+    it.props.get("effects").is_none_or(|a| a.v.bool())
 }
 
 /// True for an effect marked as a parallel node.
@@ -395,6 +401,13 @@ fn apply_fused(run: &[&Effect], lb: &mut LayerBuf, fcx: &FxCtx, masks_list: &[Ma
 /// mix. Only the window's bounding box (padded by the effect's reach) is
 /// processed and blended back in place, so cost scales with the window.
 fn apply_effect_windowed(e: &Effect, lb: &mut LayerBuf, fcx: &FxCtx, masks_list: &[Mask], b: LBounds, m: Transform, scale: f32) {
+    // effects drawn along the layer's mask paths (Stroke, Vegas)
+    if matches!(e.kind.as_str(), "maskstroke" | "vegas") {
+        if e.on {
+            super::fx_gen::apply_masked(e, lb, fcx, masks_list, b, m);
+        }
+        return;
+    }
     let Some(def) = schema::effect(&e.kind) else { return };
     if !schema::windowable(def) {
         effects::apply(e, lb, fcx);
@@ -465,7 +478,7 @@ pub fn layer_geom(p: &Project, comp: &Comp, it: &Item, t: f64) -> Option<LayerGe
     let ev = Ev::new(tl, &x, g.vc(), &lists);
     let w = g.world(it, t, &ev, b);
     let corners = [(b.x, b.y), (b.x + b.w, b.y), (b.x + b.w, b.y + b.h), (b.x, b.y + b.h)];
-    let quad = g.screen_corners(it, t, &w, corners).unwrap_or_else(|| {
+    let quad = g.screen_corners(it, t, &w, b).unwrap_or_else(|| {
         corners.map(|(cx, cy)| {
             let mut pt = Point::from_xy(cx, cy);
             w.m.map_point(&mut pt);
@@ -505,6 +518,7 @@ struct World {
     sc: (f64, f64),
     anchor: (f64, f64),
     parent: Transform,
+    skew: f64,
 }
 
 enum Unit<'a> {
@@ -522,6 +536,8 @@ struct CompR<'a> {
     oh: i32,
     path: String,
     depth: u32,
+    /// Lights and shadow casters of the frame being rendered (3D lighting).
+    scene: parking_lot::Mutex<Option<std::sync::Arc<light3d::Scene>>>,
 }
 
 fn blend_of(s: &str) -> BlendMode {
@@ -599,6 +615,7 @@ impl<'a> Geo<'a> {
             cw: self.comp.w as f64,
             ch: self.comp.h as f64,
             seed: hash_str(&it.id),
+            scope: Some(crate::model::expr::Scope { p: self.p, comp: self.comp, item: it, resolve: resolve_link }),
         }
     }
 
@@ -633,7 +650,8 @@ impl<'a> Geo<'a> {
     }
 
     pub fn text_content(&self, it: &Item, tl: f64, x: &ExprCtx) -> String {
-        text::expand_placeholders(it.text.as_deref().unwrap_or(""), tl, x)
+        let s = text::expand_placeholders(it.text.as_deref().unwrap_or(""), tl, x);
+        text::decode(&s, it, tl, self.comp.fps)
     }
 
     /// Content bounds in layer px.
@@ -675,7 +693,7 @@ impl<'a> Geo<'a> {
                 let r = r?;
                 Some(LBounds { x: r.x(), y: r.y(), w: r.width().max(1.0), h: r.height().max(1.0) })
             }
-            ItemKind::Null | ItemKind::Camera => None,
+            ItemKind::Null | ItemKind::Camera | ItemKind::Light => None,
         }
     }
 
@@ -716,11 +734,116 @@ impl<'a> Geo<'a> {
         let lists = Self::lists(p.kind);
         let ev = Ev::new(t - p.start, &x, self.vc(), &lists);
         let pos = ev.vec(&p.props, "pos");
-        let rot = ev.f(&p.props, "rot");
+        let rot = ev.f(&p.props, "rot") + self.path_angle(p, &ev) as f32;
         let sc = ev.vec(&p.props, "scale");
         let skew = ev.f(&p.props, "skew");
         let local = Transform::from_translate(pos.0 as f32, pos.1 as f32).pre_rotate(rot).pre_concat(Transform::from_skew(skew.to_radians().tan(), 0.0)).pre_scale(sc.0 as f32, sc.1 as f32);
         self.parent_m(p, t, depth + 1).pre_concat(local)
+    }
+
+    /// The parent chain as a 4x4 transform: `parent_m` with depth, so 3D
+    /// parents turn and move their children in 3D (a camera or light rig on a null).
+    pub fn parent4(&self, it: &Item, t: f64, depth: u32) -> light3d::M4 {
+        let Some(pid) = &it.parent else { return light3d::M4_ID };
+        if depth > 32 {
+            return light3d::M4_ID;
+        }
+        let Some(p) = self.find_item(pid) else { return light3d::M4_ID };
+        let x = self.ectx(p, None);
+        let lists = Self::lists(p.kind);
+        let ev = Ev::new(t - p.start, &x, self.vc(), &lists);
+        let pp = &p.props;
+        let pos = ev.vec(pp, "pos");
+        let sc = ev.vec(pp, "scale");
+        let rot = ev.num(pp, "rot") + self.path_angle(p, &ev);
+        let local = light3d::m4_mul(
+            &light3d::translate4(pos.0, pos.1, ev.num(pp, "z")),
+            &light3d::m4_mul(&light3d::rot4(ev.num(pp, "rx"), ev.num(pp, "ry"), rot), &light3d::m4_mul(&light3d::skew4(ev.num(pp, "skew")), &light3d::scale4(sc.0, sc.1, 1.0))),
+        );
+        light3d::m4_mul(&self.parent4(p, t, depth + 1), &local)
+    }
+
+    /// Auto-orient along path: the direction the layer moves in (degrees), or
+    /// 0 when it isn't set. Where it stands still it keeps its last direction.
+    pub fn path_angle(&self, it: &Item, ev: &Ev) -> f64 {
+        if !it.props.get("autoOrient").is_some_and(|a| a.v.str() == "path") {
+            return 0.0;
+        }
+        let dt = 0.5 / self.comp.fps.max(1.0);
+        let dir = |t: f64| -> Option<f64> {
+            let (a, b) = (ev.with_t(t - dt).vec(&it.props, "pos"), ev.with_t(t + dt).vec(&it.props, "pos"));
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            (dx.hypot(dy) > 1e-6).then(|| dy.atan2(dx).to_degrees())
+        };
+        for k in 0..60 {
+            let back = ev.t - k as f64 * dt * 4.0;
+            if let Some(d) = dir(back) {
+                return d;
+            }
+            if let Some(d) = dir(ev.t + k as f64 * dt * 4.0) {
+                return d;
+            }
+        }
+        0.0
+    }
+
+    /// A 3D layer's corners in the world: its own transform (After Effects
+    /// order: position, rotation X then Y then Z, skew, scale, anchor) under
+    /// its parents. `ex` adds rotation (transitions); auto-orient towards the
+    /// camera turns it to face `cam`.
+    fn world_plane(&self, it: &Item, t: f64, w: &World, b: LBounds, ex: (f64, f64), cam: Option<&Cam>) -> Plane {
+        use light3d::{m4_mul, rot4, scale4, skew4, translate4};
+        let facing = it.props.get("autoOrient").is_some_and(|a| a.v.str() == "camera");
+        let rot = match (facing, cam) {
+            (true, Some(c)) => m4_mul(&light3d::basis4(c.right, c.down, c.fwd), &rot4(0.0, 0.0, w.rot)),
+            _ => rot4(w.rx + ex.0, w.ry + ex.1, w.rot),
+        };
+        let local = m4_mul(
+            &translate4(w.pos.0, w.pos.1, w.z),
+            &m4_mul(&rot, &m4_mul(&skew4(w.skew), &m4_mul(&scale4(w.sc.0, w.sc.1, 1.0), &translate4(-w.anchor.0, -w.anchor.1, 0.0)))),
+        );
+        let m = m4_mul(&self.parent4(it, t, 0), &local);
+        let corners = [(b.x, b.y), (b.x + b.w, b.y), (b.x + b.w, b.y + b.h), (b.x, b.y + b.h)];
+        Plane { c: corners.map(|(x, y)| light3d::m4_point(&m, (x as f64, y as f64, 0.0))) }
+    }
+
+    /// A light layer at comp time t.
+    pub fn light(&self, it: &Item, t: f64) -> light3d::Light {
+        use light3d::LightKind;
+        let x = self.ectx(it, None);
+        let lists = Self::lists(ItemKind::Light);
+        let ev = Ev::new(t - it.start, &x, self.vc(), &lists);
+        let p = &it.props;
+        let pos = ev.vec(p, "pos");
+        let lp = light3d::m4_point(&self.parent4(it, t, 0), (pos.0, pos.1, ev.num(p, "z")));
+        let q = ev.vec(p, "poi");
+        let target = (q.0, q.1, ev.num(p, "poiZ"));
+        let kind = match ev.str(p, "type").as_str() {
+            "parallel" => LightKind::Parallel,
+            "point" => LightKind::Point,
+            "ambient" => LightKind::Ambient,
+            _ => LightKind::Spot,
+        };
+        let c = ev.color(p, "color");
+        light3d::Light {
+            kind,
+            pos: lp,
+            dir: light3d::unit(light3d::sub(target, lp)),
+            color: [c.r, c.g, c.b],
+            intensity: ev.f(p, "intensity") / 100.0,
+            cone: (ev.num(p, "cone") / 2.0).to_radians(),
+            feather: (ev.num(p, "feather") / 100.0).clamp(0.0, 1.0),
+            falloff: match ev.str(p, "falloff").as_str() {
+                "smooth" => 1,
+                "inverse" => 2,
+                _ => 0,
+            },
+            radius: ev.num(p, "radius"),
+            falloff_dist: ev.num(p, "falloffDist"),
+            shadows: ev.bool(p, "shadows"),
+            darkness: (ev.f(p, "darkness") / 100.0).clamp(0.0, 1.0),
+            diffusion: ev.num(p, "diffusion"),
+        }
     }
 
     fn world(&self, it: &Item, t: f64, ev: &Ev, b: LBounds) -> World {
@@ -729,7 +852,7 @@ impl<'a> Geo<'a> {
         let us = ev.vec(p, "scale");
         let fs = self.fit_scale(it, ev, &b);
         let sc = (us.0 * fs.0, us.1 * fs.1);
-        let rot = ev.num(p, "rot");
+        let rot = ev.num(p, "rot") + self.path_angle(it, ev);
         let an = ev.vec(p, "anchor");
         let anchor = (b.x as f64 + an.0 * b.w as f64, b.y as f64 + an.1 * b.h as f64);
         let skew = ev.f(p, "skew");
@@ -740,23 +863,22 @@ impl<'a> Geo<'a> {
             .pre_concat(Transform::from_skew(skew.to_radians().tan(), 0.0))
             .pre_scale(sc.0 as f32, sc.1 as f32)
             .pre_translate(-anchor.0 as f32, -anchor.1 as f32);
-        World { m, opacity: ev.f(p, "opacity").clamp(0.0, 1.0), rx: ev.num(p, "rx"), ry: ev.num(p, "ry"), z: ev.num(p, "z"), pos, rot, sc, anchor, parent }
+        World { m, opacity: ev.f(p, "opacity").clamp(0.0, 1.0), rx: ev.num(p, "rx"), ry: ev.num(p, "ry"), z: ev.num(p, "z"), pos, rot, sc, anchor, parent, skew: skew as f64 }
     }
 
-
     /// Projected corners (comp px) of a 3D layer, or None for a 2D layer.
-    fn screen_corners(&self, it: &Item, t: f64, w: &World, corners: [(f32, f32); 4]) -> Option<[(f64, f64); 4]> {
+    fn screen_corners(&self, it: &Item, t: f64, w: &World, b: LBounds) -> Option<[(f64, f64); 4]> {
         let cam = self.camera(t);
         if !self.is_3d(it, w, cam.is_some()) {
             return None;
         }
         let cam = cam.unwrap_or_else(|| Cam::default_for(self.comp.w as f64, self.comp.h as f64));
-        let q = self.project_corners(w, corners, (0.0, 0.0), &cam)?;
-        Some(q.map(|(x, y)| {
-            let mut pt = Point::from_xy(x as f32, y as f32);
-            w.parent.map_point(&mut pt);
-            (pt.x as f64, pt.y as f64)
-        }))
+        let pl = self.world_plane(it, t, w, b, (0.0, 0.0), Some(&cam));
+        let mut q = [(0.0, 0.0); 4];
+        for (i, c) in pl.c.iter().enumerate() {
+            q[i] = cam.project(*c)?;
+        }
+        Some(q)
     }
 
     /// True when a layer is drawn in 3D: rotated in X/Y, given depth, or switched to 3D while a camera is active.
@@ -774,42 +896,46 @@ impl<'a> Geo<'a> {
         let p = &it.props;
         let zoom = Some(ev.num(p, "zoom")).filter(|z| *z > 0.0).unwrap_or(cw * 0.926);
         let pos = ev.vec(p, "pos");
-        // a camera parented to a null follows it
-        let mut pt = Point::from_xy(pos.0 as f32, pos.1 as f32);
-        self.parent_m(it, t, 0).map_point(&mut pt);
-        let poi = ev.bool(p, "aim").then(|| {
+        // a camera parented to a null follows it; a 3D parent (a rig) also turns it
+        let par = self.parent4(it, t, 0);
+        let eye = light3d::m4_point(&par, (pos.0, pos.1, ev.num(p, "z") - zoom));
+        let aim = ev.bool(p, "aim");
+        let poi = aim.then(|| {
             let q = ev.vec(p, "poi");
             (q.0, q.1, ev.num(p, "poiZ"))
         });
-        Some(Cam::new((pt.x as f64, pt.y as f64, ev.num(p, "z") - zoom), poi, ev.num(p, "rx"), ev.num(p, "ry"), ev.num(p, "rot"), zoom, cw, ch))
-    }
-
-    /// Layer corners through the camera (comp px, before the parent's 2D transform). None if any is behind it.
-    fn project_corners(&self, w: &World, corners: [(f32, f32); 4], ex: (f64, f64), cam: &Cam) -> Option<[(f64, f64); 4]> {
-        let mut q = [(0.0, 0.0); 4];
-        for (i, (cx, cy)) in corners.iter().enumerate() {
-            let v = ((*cx as f64 - w.anchor.0) * w.sc.0, (*cy as f64 - w.anchor.1) * w.sc.1, 0.0);
-            let r = warp::rotate3(v, w.rx + ex.0, w.ry + ex.1, w.rot);
-            q[i] = cam.project((w.pos.0 + r.0, w.pos.1 + r.1, w.z + r.2))?;
+        let mut cam = Cam::new(eye, poi, ev.num(p, "rx"), ev.num(p, "ry"), ev.num(p, "rot"), zoom, cw, ch);
+        if !aim && !light3d::is_flat(&par) {
+            let r = |v: light3d::V3| light3d::unit(light3d::m4_dir(&par, v));
+            (cam.right, cam.down, cam.fwd) = (r(cam.right), r(cam.down), r(cam.fwd));
         }
-        Some(q)
+        if ev.bool(p, "dof") {
+            let f = ev.num(p, "focus");
+            cam.dof = Some((if f > 0.0 { f } else { zoom }, ev.num(p, "aperture").max(0.0), ev.num(p, "blurLevel").max(0.0) / 100.0));
+        }
+        Some(cam)
     }
 
-    /// Camera-space depth of a 3D layer's anchor (None for 2D layers), for sorting.
+    /// Camera-space depth of a 3D layer's center (None for 2D layers), for sorting.
     fn depth(&self, it: &Item, t: f64, cam: &Cam, camera: bool) -> Option<f64> {
+        let tl = t - it.start;
         let x = self.ectx(it, None);
         let lists = Self::lists(it.kind);
-        let ev = Ev::new(t - it.start, &x, self.vc(), &lists);
+        let ev = Ev::new(tl, &x, self.vc(), &lists);
         let p = &it.props;
         let z = ev.num(p, "z");
         let flat = ev.num(p, "rx").abs() < 1e-6 && ev.num(p, "ry").abs() < 1e-6 && z.abs() < 1e-6;
         if flat && !(camera && ev.bool(p, "3d")) {
             return None;
         }
+        if let Some(b) = self.bounds(it, &ev, &x, tl) {
+            let xb = self.ectx(it, Some(b));
+            let evb = Ev::new(tl, &xb, self.vc(), &lists);
+            let w = self.world(it, t, &evb, b);
+            return Some(cam.depth(self.world_plane(it, t, &w, b, (0.0, 0.0), Some(cam)).center()));
+        }
         let pos = ev.vec(p, "pos");
-        let mut pt = Point::from_xy(pos.0 as f32, pos.1 as f32);
-        self.parent_m(it, t, 0).map_point(&mut pt);
-        Some(cam.depth((pt.x as f64, pt.y as f64, z)))
+        Some(cam.depth(light3d::m4_point(&self.parent4(it, t, 0), (pos.0, pos.1, z))))
     }
 }
 
@@ -934,7 +1060,7 @@ impl<'a> CompR<'a> {
                         let remapped = it.props.get("remap").map(|a| a.is_animated()).unwrap_or(false);
                         let rate = if remapped { m.fps.max(1.0) } else { self.comp.fps / sp };
                         // the input color transform runs first, on the source's own bit depth
-                        let ffv = effects::ff_filters(&it.fx);
+                        let ffv = if fx_enabled(it) { effects::ff_filters(&it.fx) } else { String::new() };
                         let input = super::colorspace::decode_filter(&ev.str(&it.props, "input"), &m.color);
                         let vf = input.into_iter().chain((!ffv.is_empty()).then(|| ffv.clone())).collect::<Vec<_>>().join(",");
                         let mut spec = ReaderSpec {
@@ -963,12 +1089,13 @@ impl<'a> CompR<'a> {
                         if m.gfx.is_none() {
                             spec.start = self.rc.frames.video_start(&spec.path);
                         }
-                        let st = (Self::src_time(it, tl, ev, m.fps) - shift).max(0.0);
+                        let src_t = Self::src_time(it, tl, ev, m.fps);
+                        let st = (src_t - shift).max(0.0);
                         if it.props.get("hold").map(|a| a.v.bool()).unwrap_or(false) {
-                            return Ok(Some(self.rc.frames.video_still(&spec, st)?));
+                            return Ok(Some(self.stabilized(it, ev, src_t, self.rc.frames.video_still(&spec, st)?)));
                         }
                         let owner = format!("{}{}", self.path, it.id);
-                        Ok(Some(self.rc.frames.video(&owner, &spec, st)?))
+                        Ok(Some(self.stabilized(it, ev, src_t, self.rc.frames.video(&owner, &spec, st)?)))
                     }
                     MediaKind::Audio => Ok(None),
                 } })();
@@ -988,12 +1115,29 @@ impl<'a> CompR<'a> {
                 let k = need.clamp(0.05, 2.0).min(8192.0 / c.w.max(c.h) as f32);
                 let (w, h) = (((c.w as f32 * k).round() as u32).max(2), ((c.h as f32 * k).round() as u32).max(2));
                 let mut pm = Pixmap::new(w, h).ok_or_else(|| anyhow!("bad nested size"))?;
-                let child = CompR { rc: self.rc, comp: c, sx: w as f32 / c.w as f32, sy: h as f32 / c.h as f32, ow: w as i32, oh: h as i32, path: format!("{}{}/", self.path, it.id), depth: self.depth + 1 };
+                let child = CompR { rc: self.rc, comp: c, sx: w as f32 / c.w as f32, sy: h as f32 / c.h as f32, ow: w as i32, oh: h as i32, path: format!("{}{}/", self.path, it.id), depth: self.depth + 1, scene: Default::default() };
                 child.render(ct, &mut pm)?;
                 Ok(Some(std::sync::Arc::new(pm)))
             }
             _ => Ok(None),
         }
+    }
+
+    /// The Warp Stabilizer's correction of a decoded frame at source time `src_t`.
+    fn stabilized(&self, it: &Item, ev: &Ev, src_t: f64, f: FrameRef) -> FrameRef {
+        if !fx_enabled(it) {
+            return f;
+        }
+        let Some(e) = it.fx.iter().find(|e| e.on && e.kind == "warpstab") else { return f };
+        let Some(def) = schema::effect("warpstab") else { return f };
+        let pev = ev.with_lists(&[def.params]);
+        let p = &e.props;
+        let key = pev.str(p, "key");
+        let Some(s) = self.rc.p.stabs.get(&key) else { return f };
+        let prm = super::stab::Params::parse(pev.num(p, "smooth"), &pev.str(p, "method"), &pev.str(p, "result"), &pev.str(p, "framing"), pev.num(p, "maxscale"), pev.num(p, "scale"));
+        let c = super::stab::corrections(&key, s, &prm);
+        let h = c.at(src_t);
+        std::sync::Arc::new(super::stab::warp(&f, &h, c.crop, c.fill))
     }
 
     /// True when the layer's scale can change over time (decode size must then be quantized).
@@ -1188,6 +1332,9 @@ impl<'a> CompR<'a> {
     /// Time effects run here: posterize time quantizes the layer's clock and
     /// echo composites it with copies of its earlier frames.
     fn render_item(&self, it: &Item, t: f64, ex: &Extra) -> Result<Option<(LayerBuf, f32, String)>> {
+        if !fx_enabled(it) {
+            return self.render_item_motion(it, t, ex);
+        }
         let t = match it.fx.iter().find(|e| e.on && e.kind == "posterizetime") {
             Some(e) => {
                 let fps = e.props.get("fps").map(|a| a.v.num()).unwrap_or(12.0).clamp(0.1, 240.0);
@@ -1195,10 +1342,98 @@ impl<'a> CompR<'a> {
             }
             None => t,
         };
+        if let Some(e) = it.fx.iter().find(|e| e.on && matches!(e.kind.as_str(), "forcemblur" | "widetime" | "timedifference")) {
+            return self.render_time_fx(it, t, ex, e);
+        }
         if let Some(e) = it.fx.iter().find(|e| e.on && e.kind == "echo") {
             return self.render_echo(it, t, ex, e);
         }
         self.render_item_motion(it, t, ex)
+    }
+
+    /// Time effects that sample the layer at other times: Force Motion Blur and
+    /// Wide Time average them; Time Difference compares two moments.
+    fn render_time_fx(&self, it: &Item, t: f64, ex: &Extra, e: &Effect) -> Result<Option<(LayerBuf, f32, String)>> {
+        let g = |k: &str, d: f64| e.props.get(k).map(|a| a.v.num()).unwrap_or(d);
+        let fps = self.comp.fps.max(1.0);
+        let inside = |tk: f64| tk >= it.start - 1e-9 && tk < it.end();
+        if e.kind == "timedifference" {
+            let cur = self.render_item_motion(it, t, ex)?;
+            let other_t = t + g("offset", -0.0333);
+            let other = if inside(other_t) { self.render_item_motion(it, other_t, ex)? } else { None };
+            let Some((a, op, blend)) = cur else { return Ok(None) };
+            let contrast = g("contrast", 1.0) as f32;
+            let absolute = e.props.get("absolute").is_none_or(|v| v.v.bool());
+            let r = match &other {
+                Some((b, _, _)) => a.rect().union(&b.rect()),
+                None => a.rect(),
+            };
+            let mut out = LayerBuf::new(r.x, r.y, r.w as u32, r.h as u32).ok_or_else(|| anyhow!("alloc"))?;
+            let get = |lb: &LayerBuf, x: i32, y: i32| -> [f32; 4] {
+                let (lx, ly) = (x - lb.x, y - lb.y);
+                if lx < 0 || ly < 0 || lx >= lb.w() as i32 || ly >= lb.h() as i32 {
+                    return [0.0; 4];
+                }
+                let i = ((ly * lb.w() as i32 + lx) * 4) as usize;
+                let d = lb.pm.get().data();
+                [d[i] as f32, d[i + 1] as f32, d[i + 2] as f32, d[i + 3] as f32]
+            };
+            let ow = out.w() as i32;
+            let data = out.pm.make_mut().data_mut();
+            for y in 0..r.h {
+                for x in 0..r.w {
+                    let (gx, gy) = (x + r.x, y + r.y);
+                    let pa = get(&a, gx, gy);
+                    let pb = other.as_ref().map(|(b, _, _)| get(b, gx, gy)).unwrap_or([0.0; 4]);
+                    let alpha = pa[3].max(pb[3]);
+                    let i = ((y * ow + x) * 4) as usize;
+                    for c in 0..3 {
+                        let d = (pa[c] - pb[c]) * contrast;
+                        let v = if absolute { d.abs() } else { 127.5 + d * 0.5 };
+                        data[i + c] = v.clamp(0.0, alpha) as u8;
+                    }
+                    data[i + 3] = alpha as u8;
+                }
+            }
+            return Ok(Some((out, op, blend)));
+        }
+        let times: Vec<f64> = if e.kind == "forcemblur" {
+            let n = g("samples", 8.0).round().clamp(2.0, 32.0) as i32;
+            let span = g("shutter", 180.0) / 360.0 / fps;
+            (0..n).map(|k| t + (k as f64 / (n - 1) as f64 - 0.5) * span).collect()
+        } else {
+            let (f, b) = (g("forward", 3.0).round().clamp(0.0, 30.0) as i32, g("backward", 3.0).round().clamp(0.0, 30.0) as i32);
+            (-b..=f).map(|k| t + k as f64 / fps).collect()
+        };
+        let mut bufs = vec![];
+        let mut meta = None;
+        for tk in times.into_iter().filter(|tk| inside(*tk)) {
+            if let Some((lb, op, bl)) = self.render_item_motion(it, tk, ex)? {
+                meta = Some((op, bl));
+                bufs.push(lb);
+            }
+        }
+        let Some((op, bl)) = meta else { return Ok(None) };
+        let r = bufs.iter().fold(IRect { x: 0, y: 0, w: 0, h: 0 }, |acc, b| acc.union(&b.rect()));
+        let mut acc = vec![0u32; (r.w * r.h * 4) as usize];
+        for b in &bufs {
+            let d = b.pm.get().data();
+            let bw = b.w() as i32;
+            for y in 0..b.h() as i32 {
+                let oy = y + b.y - r.y;
+                for x in 0..bw {
+                    let ox = x + b.x - r.x;
+                    let si = ((y * bw + x) * 4) as usize;
+                    let di = ((oy * r.w + ox) * 4) as usize;
+                    for c in 0..4 {
+                        acc[di + c] += d[si + c] as u32;
+                    }
+                }
+            }
+        }
+        let nb = bufs.len() as u32;
+        let data: Vec<u8> = acc.iter().map(|v| (v / nb) as u8).collect();
+        Ok(Some((LayerBuf { pm: Pm::Owned(pixel::pixmap_from_vec(data, r.w as u32, r.h as u32)), x: r.x, y: r.y }, op, bl)))
     }
 
     fn render_echo(&self, it: &Item, t: f64, ex: &Extra, e: &Effect) -> Result<Option<(LayerBuf, f32, String)>> {
@@ -1308,6 +1543,8 @@ impl<'a> CompR<'a> {
         let clip = self.out_rect().pad(fxm.max(0) + 2);
         let mut pre_blurred = false;
         let cam = self.g().camera(t);
+        // a 3D layer's plane, camera and comp -> output transform, for lights and depth of field
+        let mut lit: Option<(Plane, Cam, Transform)> = None;
         let mut lb = if let Some(cp) = Self::cornerpin(it) {
             let pev = ev.with_lists(&[schema::effect("cornerpin").unwrap().params]);
             let q: Vec<(f64, f64)> = ["tl", "tr", "br", "bl"]
@@ -1325,24 +1562,28 @@ impl<'a> CompR<'a> {
                 None => None,
             }
         } else if self.has_3d(it, &w, ex, cam.is_some()) {
-            let corners = [(b.x, b.y), (b.x + b.w, b.y), (b.x + b.w, b.y + b.h), (b.x, b.y + b.h)];
-            let post = out_t.pre_concat(ex.mat).pre_concat(w.parent);
+            let post = out_t.pre_concat(ex.mat);
             let cam = cam.unwrap_or_else(|| Cam::default_for(self.comp.w as f64, self.comp.h as f64));
+            let plane = self.g().world_plane(it, t, &w, b, (ex.rx, ex.ry), Some(&cam));
             // a layer crossing the camera plane is not drawn (After Effects clips it)
-            let Some(q) = self.g().project_corners(&w, corners, (ex.rx, ex.ry), &cam) else { return Ok(None) };
-            let q: Vec<(f64, f64)> = q
-                .iter()
-                .map(|(px, py)| {
-                    let mut pt = Point::from_xy(*px as f32, *py as f32);
-                    post.map_point(&mut pt);
-                    (pt.x as f64, pt.y as f64)
-                })
-                .collect();
-            let k = (Self::max_scale(&post.pre_scale(w.sc.0 as f32, w.sc.1 as f32)) * 1.2).clamp(0.05, 4.0);
-            match self.flat(it, &ev, &x, tl, b, k)? {
-                Some(src) => warp::warp_to_quad(&src, [q[0], q[1], q[2], q[3]], clip),
+            let Some(q) = project_quad(&cam, post, &plane.c) else { return Ok(None) };
+            let edge = |a: (f64, f64), c: (f64, f64)| ((a.0 - c.0).powi(2) + (a.1 - c.1).powi(2)).sqrt();
+            let kx = edge(q[0], q[1]).max(edge(q[3], q[2])) / b.w.max(1.0) as f64;
+            let ky = edge(q[0], q[3]).max(edge(q[1], q[2])) / b.h.max(1.0) as f64;
+            let k = ((kx.max(ky) * 1.2) as f32).clamp(0.05, 4.0);
+            let src = self.flat(it, &ev, &x, tl, b, k)?;
+            let mut out = match &src {
+                Some(s) => warp::warp_to_quad(s, q, clip),
                 None => None,
+            };
+            let depth_px = ev.num(&it.props, "extrude");
+            if depth_px > 0.01 && matches!(it.kind, ItemKind::Text | ItemKind::Shape | ItemKind::Solid) {
+                if let Some(s) = &src {
+                    out = self.extruded(it, &ev, s, &plane, depth_px, &cam, post, clip, out);
+                }
             }
+            lit = Some((plane, cam, post));
+            out
         } else {
             let m_out = out_t.pre_concat(ex.mat).pre_concat(w.m);
             self.render_2d(it, &ev, &x, tl, b, m_out, clip, scale, &mut pre_blurred)?
@@ -1357,12 +1598,12 @@ impl<'a> CompR<'a> {
             masks::apply_masks(lbuf, &it.masks, &it.fx, &ev, b, m_out, scale);
         }
         // native effects
-        if it.fx.iter().any(|e| e.on) || it.grade.is_some() || it.pregrade.is_some() {
+        if fx_enabled(it) && (it.fx.iter().any(|e| e.on) || it.grade.is_some() || it.pregrade.is_some()) {
             let fcx = FxCtx { ev: &ev, scale, out_w: self.ow, out_h: self.oh, frame: (t * self.comp.fps).round() as i64, seed: x.seed };
             let m_out = out_t.pre_concat(ex.mat).pre_concat(w.m);
             // a leading blur may already have been applied at source resolution
             let pre = self.pre_grade(it);
-            let own: Vec<&Effect> = it.fx.iter().filter(|e| e.on).skip(pre_blurred as usize).filter(|e| !matches!(e.kind.as_str(), "crop" | "cornerpin" | "posterizetime" | "echo")).collect();
+            let own: Vec<&Effect> = it.fx.iter().filter(|e| e.on).skip(pre_blurred as usize).filter(|e| !matches!(e.kind.as_str(), "crop" | "cornerpin" | "posterizetime" | "echo" | "warpstab" | "forcemblur" | "widetime" | "timedifference")).collect();
             let shared = self.shared_grade(it);
             apply_fx_list(&[&pre[..], &own[..], &shared[..]], lbuf, &fcx, &it.masks, b, m_out, scale);
         }
@@ -1373,7 +1614,120 @@ impl<'a> CompR<'a> {
                 apply_matte(lbuf, ms.as_ref().map(|(b, o, _)| (b, *o)), mt.mode);
             }
         }
+        // 3D: lights (After Effects lights 3D layers after their effects), then depth of field
+        if let Some((plane, cam3, post)) = lit {
+            if let Some(to_comp) = post.invert() {
+                let pp = &it.props;
+                if ev.bool(pp, "acceptLights") {
+                    if let Some(scene) = self.scene.lock().clone() {
+                        let mat = light3d::Material {
+                            ambient: ev.f(pp, "ambient") / 100.0,
+                            diffuse: ev.f(pp, "diffuse") / 100.0,
+                            specular: ev.f(pp, "specular") / 100.0,
+                            shininess: ev.f(pp, "shininess"),
+                            metal: ev.f(pp, "metal") / 100.0,
+                            accept_shadows: ev.bool(pp, "acceptShadows"),
+                        };
+                        light3d::shade(lbuf, &plane, &cam3, to_comp, &mat, &scene, &it.id);
+                    }
+                }
+                if cam3.dof.is_some() {
+                    light3d::defocus(lbuf, &plane, &cam3, to_comp, scale, self.out_rect());
+                }
+            }
+            // casts shadows only: the shadow without the layer
+            if ev.str(&it.props, "castShadows") == "only" {
+                return Ok(None);
+            }
+        }
         Ok(lb.map(|l| (l, opacity, blend)))
+    }
+
+    /// Extrusion (the depth After Effects' Advanced 3D renderer gives text and
+    /// shapes): the layer's silhouette in the side color, stacked along its
+    /// normal behind the front face, darker toward the back.
+    #[allow(clippy::too_many_arguments)]
+    fn extruded(&self, it: &Item, ev: &Ev, src: &Pixmap, plane: &Plane, depth_px: f64, cam: &Cam, post: Transform, clip: IRect, front: Option<LayerBuf>) -> Option<LayerBuf> {
+        let n = plane.normal();
+        let side = {
+            let c = ev.color(&it.props, "extrudeColor");
+            if c.a > 0.0 {
+                [c.r, c.g, c.b]
+            } else {
+                // a darker shade of the layer's own color
+                let (mut s, mut wsum) = ([0.0f64; 3], 0.0f64);
+                for px in src.data().chunks_exact(4).step_by(7) {
+                    let a = px[3] as f64;
+                    if a > 8.0 {
+                        for k in 0..3 {
+                            s[k] += px[k] as f64;
+                        }
+                        wsum += a;
+                    }
+                }
+                let m = if wsum > 0.0 { [s[0] / wsum, s[1] / wsum, s[2] / wsum] } else { [0.6; 3] };
+                [(m[0] * 0.55) as f32, (m[1] * 0.55) as f32, (m[2] * 0.55) as f32]
+            }
+        };
+        let steps = ((depth_px * self.sx.max(self.sy) as f64 / 1.5).ceil() as usize).clamp(2, 64);
+        let mut tex = pixel::new_pixmap(src.width(), src.height());
+        tex.data_mut().par_chunks_mut(4).zip(src.data().par_chunks(4)).for_each(|(d, s)| {
+            let a = s[3] as f32 / 255.0;
+            d[0] = (side[0] * a * 255.0 + 0.5) as u8;
+            d[1] = (side[1] * a * 255.0 + 0.5) as u8;
+            d[2] = (side[2] * a * 255.0 + 0.5) as u8;
+            d[3] = s[3];
+        });
+        let mut quads = vec![];
+        for i in 1..=steps {
+            let off = light3d::scale(n, depth_px * i as f64 / steps as f64);
+            let pts = plane.c.map(|c| light3d::add(c, off));
+            match project_quad(cam, post, &pts) {
+                Some(q) => quads.push((i, q)),
+                None => return front,
+            }
+        }
+        // seen from the front the back slices go first; seen from behind, the front face does
+        let from_front = light3d::dot(n, light3d::sub(cam.pos, plane.center())) < 0.0;
+        if from_front {
+            quads.reverse();
+        }
+        let mut r = front.as_ref().map(|f| f.rect()).unwrap_or(IRect { x: 0, y: 0, w: 0, h: 0 });
+        for (_, q) in &quads {
+            r = r.union(&IRect::bound(&q.iter().map(|p| (p.0 as f32, p.1 as f32)).collect::<Vec<_>>()));
+        }
+        let r = r.intersect(&clip);
+        if r.is_empty() {
+            return front;
+        }
+        let mut out = LayerBuf::new(r.x, r.y, r.w as u32, r.h as u32)?;
+        let draw = |out: &mut LayerBuf, l: LayerBuf| {
+            let shifted = LayerBuf { pm: l.pm, x: l.x - r.x, y: l.y - r.y };
+            composite(out.pm.make_mut(), &shifted, 1.0, "normal");
+        };
+        let mut front = front;
+        if !from_front {
+            if let Some(f) = front.take() {
+                draw(&mut out, f);
+            }
+        }
+        for (i, q) in quads {
+            if let Some(mut sl) = warp::warp_to_quad(&tex, q, clip) {
+                let shade = 1.0 - 0.38 * i as f32 / steps as f32;
+                for px in sl.pm.make_mut().data_mut().chunks_exact_mut(4) {
+                    for c in &mut px[..3] {
+                        *c = (*c as f32 * shade) as u8;
+                    }
+                }
+                draw(&mut out, sl);
+            }
+        }
+        if from_front {
+            if let Some(f) = front {
+                draw(&mut out, f);
+            }
+        }
+        Some(out)
     }
 
     /// Renders content flat in layer space at `k` px per layer px (for warps).
@@ -1937,6 +2291,11 @@ impl<'a> CompR<'a> {
     fn units(&self, t: f64) -> Vec<Unit<'a>> {
         let mut out = vec![];
         let matte_src: HashSet<&str> = self.comp.items().filter_map(|i| i.matte.as_ref().map(|m| m.src.as_str())).collect();
+        // layer switches: solo (only soloed layers show) and guide layers (previews only)
+        let flag = |it: &Item, k: &str| it.props.get(k).is_some_and(|a| a.v.bool());
+        let solo_any = self.comp.items().any(|i| !i.off && !i.kind.is_invisible() && flag(i, "solo"));
+        let draft = self.rc.draft;
+        let hidden = |it: &Item| (solo_any && !flag(it, "solo")) || (!draft && flag(it, "guide"));
         let fd = 0.5 / self.comp.fps.max(1.0);
         for tr in self.comp.vtracks() {
             if tr.hidden {
@@ -1960,7 +2319,7 @@ impl<'a> CompR<'a> {
                 }
             }
             for (i, it) in items.iter().enumerate() {
-                if used[i] || it.off || it.kind.is_invisible() || !it.contains(t) || matte_src.contains(it.id.as_str()) {
+                if used[i] || it.off || it.kind.is_invisible() || !it.contains(t) || matte_src.contains(it.id.as_str()) || hidden(it) {
                     continue;
                 }
                 let prev_adj = i > 0 && items[i - 1].tout.is_some() && (it.start - items[i - 1].end()).abs() <= fd;
@@ -2054,7 +2413,7 @@ impl<'a> CompR<'a> {
         let x = self.ectx(it, Some(b));
         let ev = Ev::new(tl, &x, self.vc(), &lists);
         let op = ev.f(&it.props, "opacity") * k as f32;
-        if op <= 0.001 {
+        if op <= 0.001 || !fx_enabled(it) {
             return;
         }
         let w = self.world(it, t, &ev, b);
@@ -2076,7 +2435,43 @@ impl<'a> CompR<'a> {
         composite(out, &lb, op, &blend);
     }
 
+    /// Lights at time t, and the 3D layers that cast shadows from them (None without lights).
+    fn build_scene(&self, t: f64) -> Option<std::sync::Arc<light3d::Scene>> {
+        let g = self.g();
+        let active = |i: &&Item| !i.off && i.contains(t);
+        let lights: Vec<light3d::Light> = self.comp.vtracks().filter(|tr| !tr.hidden).flat_map(|tr| tr.items.iter()).filter(active).filter(|i| i.kind == ItemKind::Light).map(|it| g.light(it, t)).collect();
+        if lights.is_empty() {
+            return None;
+        }
+        let mut casters = vec![];
+        if lights.iter().any(|l| l.shadows) {
+            let cam = g.camera(t).unwrap_or_else(|| Cam::default_for(self.comp.w as f64, self.comp.h as f64));
+            for it in self.comp.vtracks().filter(|tr| !tr.hidden).flat_map(|tr| tr.items.iter()).filter(active) {
+                if it.kind.is_invisible() || it.kind == ItemKind::Adjust || it.props.get("castShadows").is_none_or(|a| a.v.str() == "off") {
+                    continue;
+                }
+                let tl = t - it.start;
+                let lists = Self::lists(it.kind);
+                let x0 = self.ectx(it, None);
+                let ev0 = Ev::new(tl, &x0, self.vc(), &lists);
+                let Some(b) = self.bounds(it, &ev0, &x0, tl) else { continue };
+                let x = self.ectx(it, Some(b));
+                let ev = Ev::new(tl, &x, self.vc(), &lists);
+                let w = self.world(it, t, &ev, b);
+                if !g.is_3d(it, &w, true) {
+                    continue;
+                }
+                let plane = g.world_plane(it, t, &w, b, (0.0, 0.0), Some(&cam));
+                let k = (256.0 / b.w.max(b.h).max(1.0)).min(1.0);
+                let Ok(Some(tex)) = self.flat(it, &ev, &x, tl, b, k) else { continue };
+                casters.push(light3d::Caster::new(it.id.clone(), plane, &tex, ev.f(&it.props, "lightTrans") / 100.0, &lights));
+            }
+        }
+        Some(std::sync::Arc::new(light3d::Scene { lights, casters }))
+    }
+
     fn render(&self, t: f64, out: &mut Pixmap) -> Result<()> {
+        *self.scene.lock() = self.build_scene(t);
         let bg = self.comp.bg.to_premul_u8();
         if bg[3] > 0 {
             for px in out.data_mut().chunks_exact_mut(4) {
@@ -2086,6 +2481,9 @@ impl<'a> CompR<'a> {
             out.fill(resvg::tiny_skia::Color::TRANSPARENT);
         }
         let units = self.units(t);
+        // Preserve Underlying Transparency needs the coverage of the layers below (the background excluded)
+        let preserve = |u: &Unit| matches!(u, Unit::Single(it, _) if it.props.get("preserve").is_some_and(|a| a.v.bool()));
+        let mut cover: Option<Vec<u8>> = units.iter().any(preserve).then(|| vec![0u8; (out.width() * out.height()) as usize]);
         // groups separated by adjustment layers; each group renders in parallel
         let mut start = 0;
         while start < units.len() {
@@ -2094,7 +2492,14 @@ impl<'a> CompR<'a> {
             let rendered: Vec<Result<Option<(LayerBuf, f32, String)>>> = if group.len() > 1 { group.par_iter().map(|u| self.render_unit(u, t)).collect() } else { group.iter().map(|u| self.render_unit(u, t)).collect() };
             let mut rendered: Vec<Option<Result<Option<(LayerBuf, f32, String)>>>> = rendered.into_iter().map(Some).collect();
             for i in self.stacking_order(group, t) {
-                if let Some((lb, op, blend)) = rendered[i].take().unwrap()? {
+                if let Some((mut lb, op, blend)) = rendered[i].take().unwrap()? {
+                    if let Some(cv) = cover.as_mut() {
+                        if preserve(&group[i]) {
+                            stencil(&mut lb, cv, out.width() as i32, out.height() as i32);
+                        } else {
+                            add_cover(cv, &lb, op, out.width() as i32, out.height() as i32);
+                        }
+                    }
                     composite(out, &lb, op, &blend);
                 }
             }
@@ -2109,6 +2514,109 @@ impl<'a> CompR<'a> {
         }
         Ok(())
     }
+}
+
+/// Preserve Underlying Transparency: keeps a layer only where the layers below cover the frame.
+fn stencil(lb: &mut LayerBuf, cover: &[u8], w: i32, h: i32) {
+    let (lx, ly, lw, lh) = (lb.x, lb.y, lb.w() as i32, lb.h() as i32);
+    let pm = lb.pm.make_mut();
+    pm.data_mut().par_chunks_mut(lw as usize * 4).enumerate().for_each(|(y, row)| {
+        let gy = ly + y as i32;
+        for x in 0..lw {
+            let gx = lx + x;
+            let k = if gx < 0 || gy < 0 || gx >= w || gy >= h { 0.0 } else { cover[(gy * w + gx) as usize] as f32 / 255.0 };
+            if k < 1.0 {
+                for c in &mut row[x as usize * 4..x as usize * 4 + 4] {
+                    *c = (*c as f32 * k + 0.5) as u8;
+                }
+            }
+        }
+    });
+    let _ = lh;
+}
+
+/// Adds a composited layer's alpha to the coverage of the frame (alpha over).
+fn add_cover(cover: &mut [u8], lb: &LayerBuf, op: f32, w: i32, h: i32) {
+    let (lx, ly, lw) = (lb.x, lb.y, lb.w() as i32);
+    let d = lb.pm.get().data();
+    for y in 0..lb.h() as i32 {
+        let gy = ly + y;
+        if gy < 0 || gy >= h {
+            continue;
+        }
+        for x in 0..lw {
+            let gx = lx + x;
+            if gx < 0 || gx >= w {
+                continue;
+            }
+            let a = d[((y * lw + x) * 4 + 3) as usize] as f32 * op.clamp(0.0, 1.0);
+            let c = &mut cover[(gy * w + gx) as usize];
+            *c = (*c as f32 + a * (1.0 - *c as f32 / 255.0)).round().min(255.0) as u8;
+        }
+    }
+}
+
+thread_local! {
+    /// How deep links are being followed (an expression reading one that reads another ...).
+    static LINK_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Resolves an expression link (`l1.rot`, `t3.pos`, `c2.f1.value`, `c2.f1`, `this.f1`,
+/// `f1`) at the expression layer's item-local time `t`. Loops are cut after a few levels.
+fn resolve_link(sc: &crate::model::expr::Scope, path: &str, t: f64) -> Option<Val> {
+    // SAFETY: see `Scope`: the pointers come from `Geo::ectx` and outlive the context.
+    let (p, comp, me) = unsafe { (&*sc.p, &*sc.comp, &*sc.item) };
+    let depth = LINK_DEPTH.with(|d| d.get());
+    if depth > 6 {
+        return None;
+    }
+    let parts: Vec<&str> = path.split('.').collect();
+    let named = |key: &str| comp.items().find(|i| i.id == key || i.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(key)));
+    let is_fx = |it: &Item, key: &str| it.fx.iter().any(|e| e.id.eq_ignore_ascii_case(key) || e.kind.eq_ignore_ascii_case(key));
+    let (target, rest): (&Item, &[&str]) = match parts[0] {
+        "this" | "self" | "thisLayer" => (me, &parts[1..]),
+        k if is_fx(me, k) && named(k).is_none() => (me, &parts[..]),
+        k => (named(k)?, &parts[1..]),
+    };
+    if rest.is_empty() {
+        return None;
+    }
+    let g = Geo { p, comp };
+    let tl = me.start + t - target.start;
+    let x = g.ectx(target, None);
+    LINK_DEPTH.with(|d| d.set(depth + 1));
+    let out = (|| -> Option<Val> {
+        let vc = g.vc();
+        if is_fx(target, rest[0]) {
+            let e = target.fx.iter().find(|e| e.id.eq_ignore_ascii_case(rest[0])).or_else(|| target.fx.iter().find(|e| e.kind.eq_ignore_ascii_case(rest[0])))?;
+            let def = schema::effect(&e.kind)?;
+            let name = rest.get(1).copied().unwrap_or("value");
+            let prm = schema::find(def.params, name).or_else(|| def.params.first())?;
+            return Some(match e.props.get(prm.name) {
+                Some(a) => a.eval(tl, &x),
+                None => schema::default_val(prm, vc),
+            });
+        }
+        let prm = schema::item_prop(target.kind, rest[0])?;
+        Some(match target.props.get(prm.name) {
+            Some(a) => a.eval(tl, &x),
+            None => schema::default_val(prm, vc),
+        })
+    })();
+    LINK_DEPTH.with(|d| d.set(depth));
+    out
+}
+
+/// Projects world points through the camera, then to output px. None when one is behind it.
+fn project_quad(cam: &Cam, post: Transform, pts: &[light3d::V3; 4]) -> Option<[(f64, f64); 4]> {
+    let mut q = [(0.0, 0.0); 4];
+    for (i, c) in pts.iter().enumerate() {
+        let (px, py) = cam.project(*c)?;
+        let mut pt = Point::from_xy(px as f32, py as f32);
+        post.map_point(&mut pt);
+        q[i] = (pt.x as f64, pt.y as f64);
+    }
+    Some(q)
 }
 
 /// Combines two same-size premultiplied buffers pixel by pixel into `a`, in parallel.

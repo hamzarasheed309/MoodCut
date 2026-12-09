@@ -541,7 +541,7 @@ export function Inspector() {
   if (!sel || !it || !cat) return <CompSettings />;
   const media = it.src ? mediaById.value.get(it.src) : undefined;
   const audioOnly = media?.kind === "audio";
-  const kindProps: Record<string, string> = { clip: "clip", text: "text", solid: "solid", comp: "comp", camera: "camera" };
+  const kindProps: Record<string, string> = { clip: "clip", text: "text", solid: "solid", comp: "comp", camera: "camera", light: "light" };
   const own = cat.props[kindProps[it.kind]] || [];
   const layer = cat.props.layer;
   const audioNames = new Set(["vol", "pan", "mute", "fadeIn", "fadeOut"]);
@@ -644,7 +644,7 @@ export function Inspector() {
       {!audioOnly && <AlignGroup />}
       {!audioOnly && <KeyframeGroup item={it} />}
       {it.kind !== "text" && ownVisual.length > 0 && !audioOnly && (
-        <Group title={it.kind === "clip" ? "Clip" : it.kind === "solid" ? "Solid" : it.kind === "camera" ? "Camera" : "Nested comp"}>
+        <Group title={it.kind === "clip" ? "Clip" : it.kind === "solid" ? "Solid" : it.kind === "camera" ? "Camera" : it.kind === "light" ? "Light" : "Nested comp"}>
           {ownVisual.map((p) => (
             <PropRow key={p.name} p={p} a={it.props?.[p.name]} target={it.id} item={it} />
           ))}

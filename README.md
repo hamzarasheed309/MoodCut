@@ -46,10 +46,28 @@ a keyframe assistant (Easy Ease, reverse, bake, sequence layers), expressions (`
 `random`, `noise`â€¦), parenting and null objects, 3D layers seen through cameras (two-node or one-node, with
 push-in, orbit, truck and shake moves) and depth-sorted, the Align panel, a transform gizmo in the monitor,
 corner pin, motion blur, masks (feather, expand, modes), track mattes, 32 blend modes, adjustment layers, shape
-layers with trim paths and repeaters, per-character text animators, 91 video effects (glow, blurs, chroma key,
+layers with trim paths and repeaters, per-character text animators, 186 video effects (glow, blurs, chroma key,
 wave warp, turbulent displace, linear/radial/venetian-blind wipes, echo and posterize time, lens flare,
 glitch, light leaksâ€¦), 50+ animation presets and 15 editable motion graphics templates (lower thirds, kinetic
 titles, counters, bar charts, callouts, progress barsâ€¦).
+
+**After Effects, natively** (1.5): the **layer stack** of an After Effects timeline: layer comps where every new
+layer stacks on top, a Layers panel with the AV and layer switches (solo, lock, shy, fx, motion blur, 3D, Preserve
+Underlying Transparency, guide), blend mode, track matte and parent per row, twirl-down Transform and Material
+Options with stopwatches and keyframes, drag to reorder (Ctrl+] / Ctrl+[ too). **3D** like the Classic 3D and
+Advanced 3D renderers: light layers (spot, point, parallel, ambient) with cones, falloff and ray-traced soft
+shadows, material options (ambient, diffuse, specular, shininess, metal, casts/accepts shadows, light
+transmission), extruded text, shapes and solids, 3D parenting and camera rigs, depth of field with rack focus, and
+auto-orient. **Motion graphics**: CC Particle World-style particles, rain, snow, bubbles, star bursts, lightning,
+beams, light rays and light sweeps, cell patterns, radio waves, write-on strokes and Vegas along masks, numbers and
+timecode; puppet pins, sphere and cylinder wraps, page turns, Photoshop-style warps, spherize, magnify,
+displacement; range and wiggly text selectors and a decode (scramble) animator; shape path operators (round
+corners, pucker & bloat, twist, zig zag, wiggle paths, offset paths); layer styles (inner glow, satin); keys
+(color range, extract, linear color key); expression links (the pick whip, `link t3 rot to=l1.rot`) and expression
+controls (slider, angle, checkbox, color, point, dropdown). **The Warp Stabilizer**: whole-frame tracking with
+RANSAC, a smoothed or locked camera path, position / similarity / perspective methods and crop, auto-scale or edge
+fill framing (`stabilize c1 smooth=50`). Everything is a script line, so the AI drives it through MCP the same
+way you do in the editor (`help layers`, `help 3d`, `help mograph`).
 
 **Produced, not assembled**: the finishing that separates a professional video from a cut-together one is built
 in and named in the AI's guidance. Sound design comes from 13 synthesized effects (whoosh, swish, riser, reverse

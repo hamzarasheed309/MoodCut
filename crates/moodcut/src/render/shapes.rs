@@ -66,8 +66,13 @@ pub fn star_path(cx: f32, cy: f32, n: usize, r1: f32, r2: f32) -> Option<Path> {
     pb.finish()
 }
 
-/// Shape geometry in shape-local coordinates (centered at origin for primitives).
+/// Shape geometry in shape-local coordinates (centered at origin for primitives),
+/// after the path operators (round corners, pucker & bloat, twist, zig zag, wiggle).
 pub fn geometry(s: &Shape, ev: &Ev) -> Option<Path> {
+    super::pathops::apply(base_geometry(s, ev)?, ev, &s.props)
+}
+
+fn base_geometry(s: &Shape, ev: &Ev) -> Option<Path> {
     let p = &s.props;
     match s.kind.as_str() {
         "rect" => rounded_rect_path(0.0, 0.0, ev.f(p, "w"), ev.f(p, "h"), ev.f(p, "radius")),
@@ -246,11 +251,17 @@ pub fn draw_shape(pm: &mut Pixmap, s: &Shape, ev: &Ev, m: Transform, layer_opaci
     };
     let rep_step = Transform::from_translate(rep_off.0 as f32, rep_off.1 as f32).pre_rotate(rep_rot).pre_scale(rep_sc.0 as f32, rep_sc.1 as f32);
     let mut acc = Transform::identity();
+    let grow = ev.f(p, "offsetPath").max(0.0);
     for k in 0..=copies {
         let o = if copies == 0 { opacity } else { opacity * (1.0 + (rep_op - 1.0) * k as f32 / copies as f32) };
         let tm = m.pre_concat(acc).pre_concat(local);
         if !is_none(&fill) {
             let paint = paint_for(fill, fill2, &gt, ga, bounds, o);
+            // Offset Paths: the fill grown outward by a round-joined stroke of its own paint
+            if grow > 0.0 {
+                let st = Stroke { width: grow * 2.0, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Default::default() };
+                pm.stroke_path(&geom, &paint, &st, tm, None);
+            }
             pm.fill_path(&geom, &paint, FillRule::Winding, tm, None);
         }
         if stroke_visible {
@@ -269,6 +280,7 @@ pub fn shape_bounds(s: &Shape, ev: &Ev) -> Option<(Rect, f32)> {
     let local = local_transform(s, ev);
     let b = geom.clone().transform(local)?.bounds();
     let sw = if ev.color(&s.props, "stroke").a > 0.0 { ev.f(&s.props, "strokeW") } else { 0.0 };
+    let sw = sw.max(ev.f(&s.props, "offsetPath").max(0.0) * 2.0);
     let copies = ev.num(&s.props, "repeat").round().max(0.0) as usize;
     if copies == 0 {
         return Some((b, sw));

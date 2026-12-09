@@ -143,13 +143,15 @@ pub struct Cam {
     pub zoom: f64,
     pub cw: f64,
     pub ch: f64,
+    /// Depth of field: (focus distance px, aperture px, blur level 1 = 100%).
+    pub dof: Option<(f64, f64, f64)>,
 }
 
 impl Cam {
     /// The default camera: centered, `zoom` px in front of z = 0, looking straight in.
     pub fn default_for(cw: f64, ch: f64) -> Cam {
         let zoom = cw * 0.926;
-        Cam { pos: (cw / 2.0, ch / 2.0, -zoom), right: (1.0, 0.0, 0.0), down: (0.0, 1.0, 0.0), fwd: (0.0, 0.0, 1.0), zoom, cw, ch }
+        Cam { pos: (cw / 2.0, ch / 2.0, -zoom), right: (1.0, 0.0, 0.0), down: (0.0, 1.0, 0.0), fwd: (0.0, 0.0, 1.0), zoom, cw, ch, dof: None }
     }
 
     /// A camera at `pos` aimed at `poi` (two-node), or looking down +z when
@@ -175,7 +177,7 @@ impl Cam {
             let (r, d, f) = (rot((1.0, 0.0, 0.0)), rot((0.0, 1.0, 0.0)), rot((0.0, 0.0, 1.0)));
             (right, down, fwd) = (r, d, f);
         }
-        Cam { pos, right, down, fwd, zoom: zoom.max(1.0), cw, ch }
+        Cam { pos, right, down, fwd, zoom: zoom.max(1.0), cw, ch, dof: None }
     }
 
     /// Distance along the view axis (bigger = farther away).

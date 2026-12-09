@@ -18,7 +18,9 @@ pub const TOPICS: &[(&str, &str)] = &[
     ("edit", "every MoodCut Script command"),
     ("tools", "Premiere Pro / After Effects tools and panels as commands"),
     ("masks", "After Effects masks, Resolve windows and qualifiers, roto vertices, matte finesse, matte view, keying"),
-    ("tracking", "mask, point, planar (perspective) and 3D camera tracking, stabilizing"),
+    ("tracking", "mask, point, planar (perspective) and 3D camera tracking, the Warp Stabilizer"),
+    ("layers", "After Effects layer stack: layer comps, order, switches (solo, shy, lock, guide, preserve transparency, fx), parenting, links (pick whip), expression controls"),
+    ("mograph", "After Effects motion graphics: 3D type with extrusion, lights and shadows, camera rigs and depth of field, particles and generators, text range selectors, shape path operators, puppet pins"),
     ("grade", "DaVinci Resolve color page: nodes, primaries, wheels, curves, warper, qualifiers, windows, color management, groups, match"),
     ("mix", "buses, sends, automation, processors, repair, audio scopes, stems"),
     ("voice", "AI voice-over with ElevenLabs: library and cloned voices, clone, speak, models, delivery, takes"),
@@ -29,7 +31,7 @@ pub const TOPICS: &[(&str, &str)] = &[
     ("audio", "audio effects, ducking, loudness"),
     ("transitions", "transition types"),
     ("anim", "animation presets, easing, keyframes"),
-    ("3d", "cameras, nulls, 3D layers and parallax"),
+    ("3d", "3D layers, cameras (depth of field, rigs), lights and shadows, materials, extrusion, auto-orient, parallax"),
     ("text", "titles, text animators, captions"),
     ("shapes", "shape layers & masks"),
     ("templates", "motion graphics templates"),
@@ -120,6 +122,7 @@ LOOK
  node <clip> add [serial|parallel|layer|outside] | node <clip> N primaries gainR=1.03 | node <clip> N window add circle | node <clip> N qualify hsl hue=25 | node <clip> N mix=.7   (Resolve nodes; help grade)
  track <clip.m1> mode=pos|rotation|similarity|affine|perspective | track <clip> corners='..' to=cornerpin on=<layer> | track <clip> region=.. to=null|stabilize   (help tracking)
  camtrack <clip> [fov=] | camtrack <clip> ground=p1,p2,p3 | camtrack <clip> attach text 'Hi' at=p1,p2,p3 | camtrack <clip> points   (3D camera tracker)
+ stabilize <clip> [smooth=50] [method=position|similarity|perspective] [result=smooth|nomotion] [framing=autoscale|crop|stabilize|fill]   (Warp Stabilizer; help tracking)
  tr <a> <b> <kind> [dur]   tr <id> in|out <kind> [dur]   tr V1 dissolve 0.4 (all cuts)   tr <a> <b> none
  fade <ids> [in=0.5] [out=1] [video|audio]
 AUDIO
@@ -128,7 +131,11 @@ TOOLS (see help tools: Premiere/AE tools and panels)
  roll <id> +0.3   lift|extract [in out]   swap <a> <b>   paste <from> <to> [fx|color|transform|...]   stagger <ids> by=0.1|seq   workarea 2 8
  align <ids> left|center|... [to=comp|safe|sel]   distribute <ids> h|v   nudge <ids> pos=10,0 scale=120% rot=5 [key]   ease <ids> [props|all] easy   kf <id> all reverse|shift=+1|stretch=2|bake|clear
  null [children=<ids>]   camera [move=pushin] [layers=<ids>]   sound <clips> dialogue|music|sfx|ambience   marker set <name|T> name= color= dur= note=
- selectors: sel after:T before:T at:T kind:text name:x V2:after:T; time keyword playhead
+ selectors: sel after:T before:T at:T kind:text|light|3d name:x V2:after:T; time keyword playhead
+AFTER EFFECTS (help layers, 3d, mograph)
+ comp new 'Motion' 1920x1080 30 layers (new layers stack on top)   layer list   layer <ids> up|down|front|back|to=N   layer <ids> solo=1 shy=1 lock=1 guide=1 preserve=1 effects=0
+ light [type=spot|point|parallel|ambient] [shadows=1] | light rig=studio|dramatic|soft|sun   3D layers: 3d=1 extrude=60 castShadows=on autoOrient=camera; camera dof=1 focus= aperture=
+ link <ids> <prop> to=l1.rot [mult= add=] (pick whip)   fx <id> slider|point|checkbox (expression controls)   fx <id> particles|lightsweep|lightning|puppet|sphere|pageturn ... (help effects)
 MACROS (see help macros)
  autocut silence|scenes <clip>   captions <clip> [style=]   montage m1,m2 music=<m|clip> [beats=2]   beats <music>
  reframe 9:16 [mode=blur|fill|fit]   keep <media> 0-12.5,15-30   title <template> [params]
@@ -159,7 +166,13 @@ const TRACKING: &str = "Tracking (After Effects' tracker and mask tracker, a Moc
  A point to a null: track c1 region=cx,cy,w,h to=null [mode=pos|rotation|similarity|perspective] -> a null with position (and rotation, scale) keys; parent titles to it: parent t1 <null>.
  Screen replacement / corner pin: track c1 corners='x,y x,y x,y x,y' to=cornerpin on=c5 -> the plane inside the four corners (clockwise from top-left, fractions) followed in perspective;
    mode=points tracks the four corners themselves (only when they are crisp marks).
- Stabilize: track c1 region=cx,cy,w,h to=stabilize [mode=similarity] [smooth=1] [zoom].
+ Warp Stabilizer (After Effects' Warp Stabilizer VFX): stabilize c1 [smooth=50] [method=position|similarity|perspective] [result=smooth|nomotion] [framing=autoscale|crop|stabilize|fill] [maxscale=150] [scale=100]
+   Tracks features over the whole frame (people and cars moving through it don't count), smooths the camera path (smooth is %, 50 = about a one-second smoothing;
+   result=nomotion locks it like a tripod) and warps every frame: method=position moves only, similarity also turns and scales (default), perspective corrects keystone wobble too.
+   framing=autoscale zooms just enough to hide the moving edges (up to maxscale), crop leaves them transparent, fill blurs a copy into them, stabilize shows them.
+   The reply gives the length analyzed, the scale it needed and stretches with weak tracking (motion blur, whip pans, cuts): cut at scene changes first.
+   Change it later without a new analysis: stabilize c1 smooth=20 framing=fill (or fx c1.f2 method=position). stabilize c1 off removes it; stabilize c1 analyze redoes the analysis.
+   Quick alternatives: fx c1 stabilize strength=16 (FFmpeg deshake while decoding); one feature: track c1 region=cx,cy,w,h to=stabilize [mode=similarity] [smooth=1] [zoom].
  3D camera (AE's 3D Camera Tracker): camtrack c1 [range=a-b] [at=T] [fov=54] [nodal] [points=500]   (track c1 to=camera is the same)
    -> a one-node camera layer keyed from the shot (pos, z, rx, ry, rot, zoom) plus solved 3D points; the reply gives the error (px), field of view and unsolved stretches.
    The clip must fill the comp centered and level (otherwise precomp it). The focal length is solved unless fov= gives the horizontal angle of view. Tripod pans and tilts solve as a rotating camera (nodal).
@@ -263,16 +276,64 @@ AUDIO (Essential Sound, Audio Track Mixer)
 MARKERS marker add T 'name' [color=#f00 dur=2 note='...'] | marker set <name|T> name= t= color= dur= note= | marker del <name|T> | marker clear
 HISTORY project action=history (undo labels) | undo [n] / redo [n]";
 
-const THREE_D: &str = "3D layers and cameras (After Effects style). x right, y down, z into the screen (bigger z = farther away).
-A layer is 3D when it has rx, ry or z, or 3d=1 (flat layers need 3d=1 to move with a camera). 3D layers are drawn back to front as seen from the camera; 2D layers keep track order and ignore the camera.
-camera [at= dur=] [zoom=px] [pos=x,y] [z=offset] [poi=x,y] [poiZ=] [aim=0] [move=<preset> amount= ease=] [layers=<ids>]
+const THREE_D: &str = "3D layers, cameras and lights (After Effects' 3D). x right, y down, z into the screen (bigger z = farther away).
+A layer is 3D when it has rx, ry or z, or 3d=1 (flat layers need 3d=1 to move with a camera). 3D layers are drawn back to front as seen from the camera (by their centers); 2D layers keep layer order and ignore cameras and lights.
+camera [at= dur=] [zoom=px] [pos=x,y] [z=offset] [poi=x,y] [poiZ=] [aim=0] [dof=1 focus=px aperture=px blurLevel=%] [move=<preset> amount= ease=] [layers=<ids>]
  zoom 0 = default (0.926 x comp width, like a 50mm lens). z moves the camera along its view: + dollies in. poi is the point it aims at (two-node);
- aim=0 makes a one-node camera turned with rx/ry/rot. The topmost camera layer active at a time is used. Keyframe pos, z, poi and zoom like any property; parent it to a null for rigs.
+ aim=0 makes a one-node camera turned with rx/ry/rot. The topmost camera layer active at a time is used. Keyframe pos, z, poi and zoom like any property.
  move presets: pushin, pullout (z, amount=px), truck, truckleft (x), pedestal, pedestaldown (y), orbit, orbitleft (around the poi, amount=degrees), drift, shake. layers=V2,V3 switches those layers to 3D.
+ Depth of field: set <camera> dof=1 focus=1800 aperture=40 (focus = distance from the camera in px; with the default camera a z=0 layer is 0.926 x comp width away). Rack focus: kf <camera> focus 0:1400 2:2400@inOutSine.
+3D parenting and rigs: a 3D parent (rx, ry, z or 3d=1) turns and moves its children in depth. Orbit rig: null 3d=1 as=rig, parent <one-node camera (aim=0)> rig, kf rig ry 0:0 8:360.
+Lights: light [type=spot|point|parallel|ambient] [pos=x,y z=] [poi=x,y poiZ=] [intensity=%] [color=] [cone=deg feather=%] [falloff=none|smooth|inverse radius= falloffDist=] [shadows=1 darkness=% diffusion=px] [as=name]
+ or a setup in one line: light rig=studio (warm key spot with soft shadows, cool fill, ambient) | dramatic (hard side key) | soft (diffuse top light) | sun (warm sun + sky ambient).
+ Once a comp has a light, its 3D layers are lit only by its lights: add an ambient light (rigs include one) or the dark side goes black. 2D layers are never lit. Spot and parallel lights aim at their poi.
+ Material options (props of every layer, used by 3D layers): ambient diffuse specular shininess metal (%), acceptLights=0 (always full brightness), acceptShadows=0, castShadows=on|only (only = the shadow without the layer), lightTrans=% (light passes through, tinted).
+ Shadows: a light with shadows=1 and 3D layers with castShadows=on; the receiving layer must be behind the caster as the light sees it (a floor, a back wall). diffusion= softens them.
+Extrusion (Advanced 3D): text, shapes and solids get depth: text 'MOOD' size=220 3d=1 extrude=60 [extrudeColor=#7a2e10]; the sides darken toward the back and lights shade the face. Turn it (ry, rx, an orbiting camera) to show the depth.
+Auto-orient: autoOrient=camera keeps a 3D layer facing the camera (labels, sprites); autoOrient=path turns a layer along its motion path (arrows, cars, planes).
 null [at dur] [pos=] [children=<ids>]: an invisible layer to parent others to (parent <ids> <null>) and animate them together.
 Parallax recipe: background at z=800 scale=150%, b-roll at z=0, title at z=-300, all 3d=1, then camera move=pushin amount=400.
 Layers behind the camera aren't drawn. Card flips and tilts: kf <id> ry 0:-90 0.6:0@outBack (no camera needed).
 Match a real camera move (3D Camera Tracker): camtrack c1 solves the shot into a camera layer and 3D points; camtrack c1 attach text 'Hi' at=p3,p7,p9 puts a 3D layer on them (help tracking).";
+
+const LAYERS: &str = "After Effects' layer stack. Every visual item (clip, text, shape, solid, adjustment, precomp, null, camera, light) is a layer; layers stack by video track (V1 at the bottom) and, on one track, by time.
+Layer comp (an After Effects composition): comp new 'Motion' 1920x1080 30 layers -> every new layer goes on its own new track on top, like New Layer in After Effects. comp set layers=1 turns an open comp into one (each layer onto its own track, order kept).
+layer list -> the stack, top first: #1 t5 'Title' text V4 0-3s mode=screen parent=l2(Rig) fx=glow [solo 3D T ...]
+Order: layer <ids> up | down | front | back (Bring Layer Forward / Send Layer Backward / to Front / to Back) | layer <ids> to=1 (layer number, 1 = top).
+Switches (layer <ids> k=v, or set): solo=1 (while any layer is soloed only soloed layers show), shy=1 (hidden from the timeline by Hide Shy Layers, still renders), lock=1 (refuses edits until lock=0),
+ guide=1 (previews only, never in renders: reference images, notes), preserve=1 (Preserve Underlying Transparency: shows only where the layers below are; texture fills on type), effects=0 (the fx switch: every effect off),
+ mblur=1 (motion blur), 3d=1, blend=<mode> (help props), off=1 (the eye: hidden).
+Parenting: parent <ids> <parent> (children follow its position, rotation and scale; a 3D parent turns them in 3D). Nulls are the usual parents (null children=<ids>).
+Links (pick whip): link <ids> <prop> to=<layer.prop | layer.fN | fN> [mult=] [add=]: link t3 rot to=l1.rot | link t3 scale to=c2.scale | link t3 opacity to=f1 mult=0.01 (its own slider: fx t3 slider value=100).
+Expression controls: fx <layer> slider | anglecontrol | checkbox | colorcontrol | point | dropdown options='Small,Big' | layercontrol: values to drive many properties from one place (help expr).
+Track mattes: matte <layer> <matteLayer> alpha|alphainv|luma|lumainv (the matte layer hides). Precompose: precomp <ids> name='Group'. Sequence Layers: stagger <ids> seq [overlap=0.5].
+Time: in and out points are the layer's start and end (trim, move, cut, speed, fit, time remap with kf remap). Layer styles are effects: shadow, innershadow, outerglow, innerglow, bevel, satin, stroke, fill, gradient.
+More: help 3d (cameras, lights, materials, extrusion), help mograph (motion graphics recipes), help effects (the full effect list), help tools (the rest of the Premiere / After Effects tools).";
+
+const MOGRAPH: &str = "Motion graphics the After Effects way, all as script: every value can be keyframed (kf), eased (ease <ids> all easy) and linked (link / expr).
+1 COMP: comp new 'Promo' 1920x1080 30 layers (layers stack like After Effects; help layers). Background: solid #0b0d12, or a solid with fx fourcolor | fractal | cellpattern | gradient.
+2 TYPE: per-character animators: anim <text> rangeIn (a range selector sweeping across), scaleWave, wiggleChars, decode (scramble), typewriter, fadeUp, slideUp ... Custom range selector: set <text>.x1 kind=range shape=smooth end=30 then kf <text>.x1 offset 0:-30 1.2:100@outCubic.
+ Numbers that count: fx <layer> numbers value=0 prefix='$' then kf <layer>.fN value 0:0 2:125000@outExpo, or text with a {expr} placeholder.
+3 SHAPES: shape star points=8 r1=300 r2=140 fill=#ffd60a with path operators: pucker=-40, roundCorners=12, twist=90, zigzag=10 ridges=24, wiggle=8 wiggleSpeed=3, offsetPath=6. Draw-on strokes: fill=none stroke=#fff strokeW=6 and kf <shape>.s1 trimEnd 0:0 1:100. Repeaters: repeat=11 repRot=30.
+4 3D: 3d=1 on the layers, extrude=50 for solid type and logos, light rig=studio, castShadows=on on what should cast, a floor (solid w=4000 h=4000 3d=1 rx=90), a camera move (camera move=orbit amount=25) or rig, depth of field (help 3d).
+5 PARTICLES AND GENERATORS: on a solid (paint=replace keeps only the particles) or over a layer: fx <id> particles pos=960,900 rate=80 life=2.5 velocity=400 direction=0 spread=40 gravity=300 type=spark color=#ffffff endColor=#ff7a18 size=10 endSize=0;
+ rainfall, snowfall, bubbles, starburst (hyperspace), lightning (from= to=), beam (animate time 0->1), lightrays (god rays), lightsweep (shine across text: animate center), radiowaves, circle, cellpattern, fractal, lensflare.
+ Along a mask: mask <id> path d='...' mode=none (a path that doesn't cut the layer), then fx <id> maskstroke end=0 and kf <id>.fN end 0:0 1.5:100 (write-on), or fx <id> vegas segments=6 and kf <id>.fN rotation 0:0 4:360.
+6 DISTORT AND STYLIZE: puppet (pins='.5,.15 .5,.5 .5,.85', then kf <id>.fN d1 0:0,0 1:60,-40), sphere (globes: kf <id>.fN rotY 0:0 10:360), cylinder, pageturn (kf fold from a corner), warp (arc, flag, wave, fisheye ...), spherize, magnify, displacemap, tiler, flomotion;
+ roughen (torn edges), cartoon, brushstrokes, glass, plastic, hextile, scatter, halftone; layer styles: shadow, innershadow, outerglow, innerglow, bevel, satin, stroke.
+7 TIMING: ease everything (ease <ids> all easy, or @outExpo on keys), stagger <ids> by=0.08, secondary motion by links (link t3 rot to=l1.rot mult=0.5), motion blur on fast moves (mblur=1, forcemblur for movement inside precomps), posterizetime for a stop-motion feel.
+8 VERIFY: preview n=12 to judge the moves, preview t=<moment> width=1280 for detail, check before rendering. Alpha deliveries: render preset=prores4444 or mov-alpha.
+Not available (say so plainly): imported 3D models (OBJ, GLB), Roto Brush AI, Content-Aware Fill, Liquify brushing, audio-spectrum generators; the closest routes are extruded type and shapes, masks with tracking, and HTML graphics (the graphic tool can run three.js).
+Example (a 3D title):
+comp new 'Title' 1920x1080 30 layers
+solid #07080c
+solid #1b1f29 w=4000 h=4000 3d=1 rx=90 pos=960,820 as=floor
+text 'LAUNCH' size=240 weight=900 3d=1 extrude=50 castShadows=on as=title
+light rig=studio
+camera move=orbit amount=25
+fx title lightsweep width=80 intensity=1.2
+kf title.f1 center 0.8:300,540 2.4:1650,540@inOutSine
+anim title rangeIn";
 
 const SCOPES: &str = "preview scope=waveform|parade|vectorscope|histogram|all [t=seconds] [comp=] [width=] returns the Lumetri scope and a measured line:
  luma 1st-99th percentile, median and mean | clipped (any channel >= 99.5%) | crushed (luma <= 1%) | outside broadcast 16-235 | saturation | color cast (warm/cool, green/magenta) | hints.
@@ -288,11 +349,15 @@ anim presets write keyframes/expressions on any layer (combine with commas):";
 const TEXT: &str = "text '<content>' at dur [props]. \\n = new line. boxW=900 wraps. caps=1. {expr} placeholders are live: '{round(linear(time,0,2,0,1000))} users'.
 Styles: style=title|subtitle|caption|box|neon|minimal|outline|gradient|shadow|lowerthird.
 Per-character animators: enter=<preset> exit=<preset> or `anim <text> <preset>`; tune with set <text>.x1 stagger=0.05 dur=0.6 ease=outBack unit=word order=random.
-Animator kinds: in (from props -> normal), out (normal -> props), loop (wave: x/y/rot amplitude, freq, phase), hl (highlight units at times= list, karaoke).
+Animator kinds: in (from props -> normal), out (normal -> props), loop (wave: x/y/rot amplitude, freq, phase), hl (highlight units at times= list, karaoke),
+ range (After Effects' range selector: the props apply to the units between start and end % plus offset %, shaped square|rampup|rampdown|triangle|round|smooth, times amount; keyframe offset or start/end: anim t5 rangeIn, or set t5.x1 kind=range shape=smooth end=30 then kf t5.x1 offset 0:-30 1.2:100@outCubic),
+ wiggle (wiggly selector: units take the props by a random, smoothly changing amount: wiggles per second, correlation %), decode (characters scramble through chars= until their turn: anim t5 decode).
 Animator props: unit char|word|line, order forward|reverse|center|edges|random, stagger, dur, delay, ease, times, opacity x y scale rot blur tracking color freq phase.
 Captions: `captions <clip> style=bold|box|minimal|neon words=3 hl=#ffd60a` (needs analyze transcript).";
 
-const SHAPES: &str = "Shapes: shape <kind> [props] creates a shape layer; shape add <layer> <kind> adds more. Kinds & params:";
+const SHAPES: &str = "Shapes: shape <kind> [props] creates a shape layer; shape add <layer> <kind> adds more. Path operators (After Effects shape operators) are props of each shape:
+ roundCorners=px, pucker=% (- pucker, + bloat), twist=deg, zigzag=px ridges= zigzagSmooth=1, wiggle=px wiggleDetail= wiggleSpeed=, offsetPath=px; with trim paths (trimEnd 0->100 draws on) and the repeater (repeat=, repRot=, repScale=).
+ Kinds & params:";
 
 const MACROS: &str = "autocut silence <clip> [thresh=-35 min=0.4 pad=0.12 sync]  remove pauses (jump cuts), ripples the track (sync = all tracks)
 autocut scenes <clip> [thresh=0.3]      split a clip at scene changes
@@ -316,7 +381,10 @@ Vars: time value dur fps frame index w h cw ch pi. value is the keyed value (num
 Ops: + - * / % ^ < > <= >= == != && || ?: ; vectors [a,b] with elementwise math, value[0].
 Funcs: sin cos tan asin acos atan atan2 sqrt abs floor ceil round(x,n) min max clamp pow exp log mod lerp step smoothstep
  linear(t,t0,t1,v0,v1) ease(...) easeIn easeOut random([max]|[min,max]) noise(x) wiggle(freq,amp[,oct,mult,t]) pt(fps) len norm vec deg rad bounce(freq,amp).
-Examples: rot 'time*90' | pos 'wiggle(3,20)' | scale 'value*(1+0.05*sin(time*6))' | opacity 'linear(time,0,1,0,1)'.";
+Examples: rot 'time*90' | pos 'wiggle(3,20)' | scale 'value*(1+0.05*sin(time*6))' | opacity 'linear(time,0,1,0,1)'.
+Links (After Effects' pick whip): another layer's property or an effect value, by id or name: l1.rot, t3.pos[0], c2.opacity, c2.f1.value, c2.f1 (the effect's first value, e.g. a slider), f1 (this layer's own effect), this.f1.value.
+ link <ids> <prop> to=<ref> [mult=] [add=] writes one: link t3 rot to=l1.rot mult=-0.5 (counter-rotate), link t3 opacity to=f1 mult=0.01 with fx t3 slider value=80.
+ Expression controls hold values to link to: fx <id> slider|anglecontrol|checkbox|colorcontrol|point|dropdown|layercontrol value=... Loops of links are cut after a few levels.";
 
 const EXAMPLES: &str = "# Talking-head cleanup + captions + music
 import 'C:/Videos/talk.mp4' 'C:/Music/bed.mp3'
@@ -362,13 +430,15 @@ pub fn help(topic: &str) -> String {
             s.push_str(&props_section("Mask props (static ones can't be keyframed)", schema::MASK));
             s
         }
-        "tracking" | "track" | "tracker" | "camtrack" | "camera-tracking" | "3dtrack" | "planar" => TRACKING.to_string(),
+        "tracking" | "track" | "tracker" | "camtrack" | "camera-tracking" | "3dtrack" | "planar" | "stabilize" | "stabilizer" | "warpstabilizer" => TRACKING.to_string(),
+        "layers" | "layer" | "stack" | "switches" | "pickwhip" | "link" | "links" | "controls" => LAYERS.to_string(),
+        "mograph" | "motiongraphics" | "motion-graphics" | "aftereffects-3d" | "particles" | "generators" => MOGRAPH.to_string(),
         "grade" | "grades" | "grading-nodes" | "node" | "nodes" | "resolve" | "matching" | "match" | "stills" | "colormanagement" => GRADE.to_string(),
         "mix" | "mixing" | "mixer" | "buses" | "bus" => MIX.to_string(),
         "voice" | "voices" | "tts" | "voiceover" | "voice-over" | "clone" | "cloning" | "elevenlabs" | "narration" => VOICE.to_string(),
         "video" | "ai-video" | "genvideo" | "generate" | "runway" | "fal" | "higgsfield" | "veo" | "kling" | "seedance" | "text-to-video" | "image-to-video" => VIDEO.to_string(),
         "tools" | "panels" | "premiere" | "aftereffects" | "ae" | "pro" => TOOLS.to_string(),
-        "3d" | "camera" | "cameras" | "null" | "nulls" | "parallax" => THREE_D.to_string(),
+        "3d" | "camera" | "cameras" | "null" | "nulls" | "parallax" | "light" | "lights" | "lighting" | "shadows" | "extrude" | "materials" => THREE_D.to_string(),
         "scopes" | "scope" | "lumetri" | "waveform" | "vectorscope" => SCOPES.to_string(),
         "time" | "times" | "units" | "refs" => TIME.to_string(),
         "props" | "properties" => {
@@ -379,10 +449,11 @@ pub fn help(topic: &str) -> String {
             s.push_str(&props_section("Solid", schema::SOLID));
             s.push_str(&props_section("Nested comp", schema::NESTED));
             s.push_str(&props_section("Camera (camera layers; also pos z rx ry rot)", schema::CAMERA));
+            s.push_str(&props_section("Light (light layers; also pos z)", schema::LIGHT));
             s.push_str(&format!("Blend modes: {}\nNull layers have only the layer props.", schema::BLEND_MODES.join(" ")));
             s
         }
-        "effects" | "fx" | "video" => {
+        "effects" | "fx" | "videofx" => {
             let mut s = String::from("fx <id> <effect> [param=value...]  (params are animatable via kf <id>.fN <param> ...). Spatial params in comp px. Effects run top to bottom; reorder with fx <id.fN> up|down.\nAfter Effects / Premiere names work as aliases (gaussian blur, keylight, fractal noise, turbulent displace, venetian blinds, motion tile...). [transition] effects hide the layer as completion goes 0->100; [time] effects change when frames are taken.\n");
             let mut cat = "";
             for e in schema::EFFECTS {

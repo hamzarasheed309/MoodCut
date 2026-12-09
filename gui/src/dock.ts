@@ -24,7 +24,8 @@ export type PanelId =
   | "tracker"
   | "voice"
   | "aivideo"
-  | "meters";
+  | "meters"
+  | "layers";
 
 export const PANEL_TITLES: Record<PanelId, string> = {
   project: "Project",
@@ -48,6 +49,7 @@ export const PANEL_TITLES: Record<PanelId, string> = {
   voice: "AI Voice",
   aivideo: "AI Video",
   meters: "Audio Meters",
+  layers: "Layers",
 };
 
 export const ALL_PANELS = Object.keys(PANEL_TITLES) as PanelId[];
@@ -145,7 +147,7 @@ export const WORKSPACES: { id: string; name: string; desc: string; build: () => 
       root: col(
         [
           row([g(["project", "effects"]), g(["program"]), col([g(["controls", "character"]), g(["tracker", "align", "brand", "history"])], [0.6, 0.4])], [0.22, 0.53, 0.25]),
-          row([g(["tools"]), g(["timeline"])], [0, 1]),
+          row([g(["tools"]), g(["layers", "timeline"])], [0, 1]),
         ],
         [0.6, 0.4],
       ),
@@ -329,6 +331,7 @@ const HOMES: Partial<Record<PanelId, PanelId[]>> = {
   tracker: ["controls", "lumetri", "align"],
   timeline: [],
   tools: [],
+  layers: ["timeline"],
 };
 
 export function show(l: Layout, p: PanelId): Layout {

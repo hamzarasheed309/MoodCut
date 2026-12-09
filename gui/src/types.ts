@@ -19,7 +19,7 @@ export interface Transition {
   props?: Record<string, Val>;
 }
 
-export type ItemKind = "clip" | "text" | "shape" | "solid" | "adjust" | "comp" | "null" | "camera";
+export type ItemKind = "clip" | "text" | "shape" | "solid" | "adjust" | "comp" | "null" | "camera" | "light";
 
 export interface Item {
   id: string;
@@ -103,6 +103,8 @@ export interface Comp {
   buses?: Bus[];
   /** work area (sequence in/out), seconds */
   work?: [number, number];
+  /** an After Effects comp: every layer on its own track, new layers on top */
+  layers?: boolean;
 }
 
 export interface Media {

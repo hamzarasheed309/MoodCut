@@ -216,6 +216,13 @@ export function EffectsPanel() {
       { name: "Camera", desc: "3D camera: layers with z / rx / ry or 3d=1 are seen through it", act: () => run(`camera at=${at()} dur=5`) },
       { name: "Camera push-in", desc: "Slow dolly in; the selection becomes 3D for parallax", act: () => run(`camera at=${at()} dur=5 move=pushin amount=300${selection.value.length ? ` layers=${selection.value.join(",")}` : ""}`) },
       { name: "Camera orbit", desc: "Orbit around the point of interest", act: () => run(`camera at=${at()} dur=5 move=orbit amount=30${selection.value.length ? ` layers=${selection.value.join(",")}` : ""}`) },
+      { name: "Light rig (studio)", desc: "Key spot with soft shadows, cool fill and ambient: lights 3D layers", act: () => run(`light rig=studio at=${at()} dur=5`) },
+      { name: "Light rig (dramatic)", desc: "Hard side key light and a little ambient", act: () => run(`light rig=dramatic at=${at()} dur=5`) },
+      { name: "Spot light", desc: "A spot light aimed at the comp center (3D layers)", act: () => run(`light type=spot shadows=1 at=${at()} dur=5`) },
+      { name: "Point light", desc: "A light shining every way, like a bulb", act: () => run(`light type=point at=${at()} dur=5`) },
+      { name: "Ambient light", desc: "Even light everywhere, so unlit sides aren't black", act: () => run(`light type=ambient at=${at()} dur=5`) },
+      { name: "3D extruded title", desc: "Solid 3D text with depth, lit and casting shadows", act: () => run(`text 'TITLE' at=${at()} dur=5 size=200 weight=900 3d=1 extrude=50 castShadows=on`) },
+      { name: "Particles", desc: "A solid turned into a particle emitter (CC Particle World)", act: () => run(`solid #000000 at=${at()} dur=5\nfx $ particles paint=replace`) },
     ],
   };
   const list = secs[sec].filter((x) => match(x.name) || match(x.desc));

@@ -4059,3 +4059,50 @@ a.btn {
 .num {
   text-align: left;
 }
+
+/* ---- Layers panel (After Effects' Timeline: layer rows, switches, twirl-downs) ---- */
+.ae-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; font-size: 12px; }
+.ae-toolbar { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.ae-compname { color: var(--muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ae-new { max-width: 130px; }
+.ae-check { display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.ae-body { flex: 1; overflow: auto; min-height: 0; }
+.ae-row { display: flex; align-items: stretch; min-height: 24px; border-bottom: 1px solid var(--line); }
+.ae-left { display: flex; align-items: center; gap: 3px; width: 620px; flex: 0 0 620px; padding: 0 4px; overflow: hidden; }
+.ae-time { position: relative; flex: 1; min-width: 120px; border-left: 1px solid var(--line); cursor: text; }
+.ae-head { background: var(--panel-2); position: sticky; top: 0; z-index: 2; color: var(--faint); font-size: 11px; }
+.ae-hcell { white-space: nowrap; }
+.ae-ruler .ae-tick { position: absolute; top: 4px; transform: translateX(2px); font-size: 10px; color: var(--faint); }
+.ae-ruler .ae-tick::before { content: ""; position: absolute; left: -2px; top: -4px; height: 6px; border-left: 1px solid var(--line-2); }
+.ae-layer { background: var(--panel); cursor: default; }
+.ae-layer:hover { background: var(--panel-2); }
+.ae-layer.sel { background: var(--accent-soft); }
+.ae-layer.off .ae-name { opacity: 0.45; }
+.ae-layer.dragging { opacity: 0.5; }
+.ae-sw { width: 22px; height: 18px; padding: 0; border: 1px solid var(--line-2); border-radius: 3px; background: transparent; color: var(--faint); font-size: 10px; line-height: 16px; cursor: pointer; filter: grayscale(1); opacity: 0.55; }
+.ae-sw.on { color: var(--text); background: var(--panel-3); filter: none; opacity: 1; border-color: var(--accent); }
+.ae-sw.dim.on { border-color: var(--line-2); }
+.ae-label { width: 10px; height: 14px; border-radius: 2px; flex: 0 0 10px; }
+.ae-twirl { width: 16px; padding: 0; border: none; background: none; color: var(--muted); cursor: pointer; }
+.ae-num { width: 22px; text-align: right; color: var(--faint); font-variant-numeric: tabular-nums; }
+.ae-name { flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; gap: 5px; align-items: center; }
+.ae-kind { width: 16px; text-align: center; color: var(--muted); font-size: 11px; }
+.ae-switches { display: flex; gap: 2px; width: 150px; flex: 0 0 150px; }
+.ae-mode, .ae-matte { width: 84px; flex: 0 0 84px; font-size: 11px; }
+.ae-parent { width: 96px; flex: 0 0 96px; font-size: 11px; }
+.ae-bar { position: absolute; top: 5px; bottom: 5px; border-radius: 3px; opacity: 0.75; }
+.ae-key { position: absolute; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: var(--text); transform: rotate(45deg); }
+.ae-ph { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--playhead); pointer-events: none; }
+.ae-prop { background: var(--panel-2); min-height: 22px; }
+.ae-group { background: var(--panel-2); color: var(--muted); font-weight: 600; min-height: 20px; }
+.ae-indent { width: 52px; flex: 0 0 52px; }
+.ae-watch { width: 20px; padding: 0; border: none; background: none; color: var(--faint); cursor: pointer; font-size: 11px; }
+.ae-watch.on { color: var(--accent); }
+.ae-watch-pad { width: 20px; flex: 0 0 20px; }
+.ae-pname { width: 120px; flex: 0 0 120px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ae-pval { display: flex; gap: 4px; align-items: center; }
+.ae-pval .num { width: 64px; }
+.ae-unit { color: var(--faint); }
+.ae-fx { margin-left: 4px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 3px; background: var(--panel-3); color: var(--text); font-size: 11px; cursor: pointer; }
+.ae-fx.off { opacity: 0.45; text-decoration: line-through; }
+.ae-hint { padding: 4px 8px; color: var(--faint); font-size: 11px; border-top: 1px solid var(--line); }

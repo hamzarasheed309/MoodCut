@@ -92,6 +92,10 @@ pub const TEXT_ANIMS: &[(&str, &str)] = &[
     ("blurOut", "exit: chars blur out"),
     ("typeOut", "exit: chars disappear in reverse"),
     ("slideDown", "exit: lines slide down + fade"),
+    ("rangeIn", "a soft-edged range selector sweeps across: chars fade and rise in (animated offset)"),
+    ("scaleWave", "a wave of scale passes through the text once (range selector, smooth shape)"),
+    ("wiggleChars", "chars wiggle in place (wiggly selector, loop)"),
+    ("decode", "characters scramble through random letters, then resolve one by one (tech titles)"),
 ];
 
 pub const COLOR_PRESETS: &[(&str, &str)] = &[
@@ -472,7 +476,7 @@ fn anim_props(pairs: &[(&str, Val)]) -> Props {
 }
 
 pub fn is_text_anim(name: &str) -> bool {
-    TEXT_ANIMS.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)) || matches!(name.to_ascii_lowercase().as_str(), "karaoke" | "highlight")
+    TEXT_ANIMS.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)) || matches!(name.to_ascii_lowercase().as_str(), "karaoke" | "highlight" | "scramble")
 }
 
 /// Builds a text animator for a preset. `n_chars` helps fit typewriter timing into the item.
@@ -559,6 +563,30 @@ pub fn text_animator(name: &str, item_dur: f64, n_chars: usize, o: &AnimOpts) ->
         "karaoke" | "highlight" => {
             kind = "hl";
             pairs.extend([("unit", Val::S("word".into())), ("dur", Val::N(0.08)), ("color", Val::C(Color::parse("#ffd60a").unwrap())), ("scale", Val::N(1.08))]);
+        }
+        "rangein" | "scalewave" => {
+            // range selectors: the selection's offset is keyframed across the text
+            let wave = l == "scalewave";
+            let d = o.dur.unwrap_or(if wave { 1.2 } else { 1.0 }).min(item_dur.max(0.1));
+            let width = if wave { 35.0 } else { 30.0 };
+            let ease = o.ease.unwrap_or(Ease::Out(crate::model::anim::Curve::Cubic));
+            let mut props = if wave {
+                anim_props(&[("unit", Val::S("char".into())), ("shape", Val::S("smooth".into())), ("start", Val::N(0.0)), ("end", Val::N(width)), ("scale", Val::N(o.amount.unwrap_or(1.45)))])
+            } else {
+                anim_props(&[("unit", Val::S("char".into())), ("shape", Val::S("rampup".into())), ("start", Val::N(0.0)), ("end", Val::N(width)), ("opacity", Val::N(0.0)), ("y", Val::N(o.dist.unwrap_or(40.0)))])
+            };
+            let mut off = Anim::default();
+            off.set_keys(vec![Key { t: o.delay, v: Val::N(-width), e: ease }, Key { t: o.delay + d, v: Val::N(100.0), e: Ease::Linear }]);
+            props.insert("offset".into(), off);
+            return Ok(("range".to_string(), props));
+        }
+        "wigglechars" => {
+            kind = "wiggle";
+            pairs.extend([("unit", Val::S("char".into())), ("x", Val::N(o.amount.unwrap_or(6.0))), ("y", Val::N(o.amount.unwrap_or(14.0))), ("rot", Val::N(10.0)), ("wiggles", Val::N(o.freq.unwrap_or(2.0))), ("correlation", Val::N(30.0))]);
+        }
+        "decode" | "scramble" => {
+            kind = "decode";
+            pairs.extend([("unit", Val::S("char".into())), ("stagger", Val::N(0.045)), ("dur", Val::N(o.dur.unwrap_or(0.35)))]);
         }
         _ => bail!("unknown text animation '{name}' (see help text)"),
     }

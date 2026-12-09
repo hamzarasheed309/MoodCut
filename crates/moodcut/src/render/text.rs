@@ -511,6 +511,31 @@ pub fn glyph_states(lay: &Layout, item: &Item, tl: f64, seed: u64) -> Vec<GState
             let rank = order_rank(&order, ui.min(n_units - 1), n_units, seed);
             let s = &mut st[gi];
             match a.kind.as_str() {
+                "decode" => {}
+                "range" | "wiggle" => {
+                    let kv = |name: &str, d: f64| a.props.get(name).map(|x| x.keyed(tl).num()).unwrap_or(d);
+                    let amt = kv("amount", 100.0) / 100.0;
+                    let k = if a.kind == "wiggle" {
+                        let corr = (kv("correlation", 50.0) / 100.0).clamp(0.0, 1.0);
+                        let x = tl * kv("wiggles", 2.0) + rank * (1.0 - corr) * 3.7;
+                        crate::model::expr::noise1(x, seed ^ 0x5eed) * amt
+                    } else {
+                        range_amount(&ap(a, "shape").map(|v| v.str()).unwrap_or_default(), rank, n_units as f64, kv("start", 0.0), kv("end", 100.0), kv("offset", 0.0)) * amt
+                    } as f32;
+                    if k.abs() < 1e-4 {
+                        continue;
+                    }
+                    s.opacity *= (1.0 + (o_to - 1.0) * k).clamp(0.0, 1.0);
+                    s.dx += x * k;
+                    s.dy += y * k;
+                    s.scale *= (1.0 + (sc - 1.0) * k).max(0.0);
+                    s.rot += rot * k;
+                    s.blur = s.blur.max(blur * k.abs());
+                    s.track += trk * k;
+                    if let Some(c) = color {
+                        s.color = Some((c, k.clamp(0.0, 1.0)));
+                    }
+                }
                 "loop" => {
                     let v = (2.0 * std::f64::consts::PI * freq * tl - phase * rank).sin() as f32;
                     s.dx += x * v;
@@ -582,6 +607,79 @@ pub fn glyph_states(lay: &Layout, item: &Item, tl: f64, seed: u64) -> Vec<GState
         }
     }
     st
+}
+
+/// How much a range selector selects unit `rank` of `n` (0..1): the selection runs
+/// from start + offset to end + offset (percent of the text), shaped like After Effects'
+/// square, ramp up, ramp down, triangle, round and smooth.
+pub fn range_amount(shape: &str, rank: f64, n: f64, start: f64, end: f64, offset: f64) -> f64 {
+    let n = n.max(1.0);
+    let (lo, hi) = ((start.min(end) + offset) / 100.0, (start.max(end) + offset) / 100.0);
+    let (u0, u1) = (rank / n, (rank + 1.0) / n);
+    let uc = (u0 + u1) / 2.0;
+    let span = hi - lo;
+    let inside = |f: &dyn Fn(f64) -> f64| if uc < lo || uc > hi || span <= 1e-9 { 0.0 } else { f((uc - lo) / span) };
+    match shape {
+        "rampup" => {
+            if span <= 1e-9 {
+                if uc >= lo {
+                    1.0
+                } else {
+                    0.0
+                }
+            } else {
+                ((uc - lo) / span).clamp(0.0, 1.0)
+            }
+        }
+        "rampdown" => {
+            if span <= 1e-9 {
+                if uc < lo {
+                    1.0
+                } else {
+                    0.0
+                }
+            } else {
+                1.0 - ((uc - lo) / span).clamp(0.0, 1.0)
+            }
+        }
+        "triangle" => inside(&|x| 1.0 - (2.0 * x - 1.0).abs()),
+        "round" => inside(&|x| (1.0 - (2.0 * x - 1.0).powi(2)).max(0.0).sqrt()),
+        "smooth" => inside(&|x| 0.5 - 0.5 * (2.0 * std::f64::consts::PI * x).cos()),
+        // square: the share of the unit the range covers
+        _ => ((u1.min(hi) - u0.max(lo)) / (u1 - u0)).clamp(0.0, 1.0),
+    }
+}
+
+/// The text a decode animator shows at `tl`: each character cycles through
+/// random ones until its turn, then shows itself.
+pub fn decode(s: &str, item: &Item, tl: f64, fps: f64) -> String {
+    let Some(a) = item.anims.iter().find(|a| a.on && a.kind == "decode") else { return s.to_string() };
+    let pool: Vec<char> = ap(a, "chars").map(|v| v.str()).unwrap_or_else(|| "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#$%&*+=?".into()).chars().collect();
+    if pool.is_empty() {
+        return s.to_string();
+    }
+    let n = s.chars().filter(|c| !c.is_whitespace()).count().max(1);
+    let order = ap(a, "order").map(|v| v.str()).unwrap_or_else(|| "forward".into());
+    let (stagger, dur, delay) = (apn(a, "stagger", 0.04), apn(a, "dur", 0.5), apn(a, "delay", 0.0));
+    let frame = (tl * fps.max(1.0)).floor() as u64;
+    let seed = crate::render::eval::hash_str(&item.id);
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0usize;
+    for c in s.chars() {
+        if c.is_whitespace() {
+            out.push(c);
+            continue;
+        }
+        let rank = order_rank(&order, i.min(n - 1), n, seed);
+        if tl >= delay + rank * stagger + dur {
+            out.push(c);
+        } else {
+            let r = crate::model::expr::rand01(seed ^ frame.wrapping_mul(0x9E3779B97F4A7C15), i as u64);
+            out.push(pool[((r * pool.len() as f64) as usize).min(pool.len() - 1)]);
+        }
+        i += 1;
+    }
+    out
 }
 
 /// Glyph transform (layer space) for a state; tracking spreads glyphs from the line center.

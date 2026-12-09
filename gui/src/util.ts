@@ -89,6 +89,8 @@ export function itemLabel(it: Item, srcName?: string): string {
       return "Null";
     case "camera":
       return "Camera";
+    case "light":
+      return "Light";
   }
 }
 
@@ -143,6 +145,8 @@ export function kindColor(kind: string, trackKind: string): string {
       return "#666670";
     case "camera":
       return "#4b6584";
+    case "light":
+      return "#b59b3a";
     default:
       return "#555";
   }

@@ -4,8 +4,70 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { comp, pausedPlayhead, playhead, project, rev, run, selectedItem } from "../store";
 import type { Item } from "../types";
-import { fmtNum, q } from "../util";
+import { fmtNum, q, staticVal } from "../util";
 import { Section } from "./Controls";
+
+/** After Effects' Warp Stabilizer: `stabilize <clip>` analyzes once; the settings re-run without a new analysis. */
+function WarpStab({ it }: { it: Item }) {
+  const e = (it.fx || []).find((f) => f.kind === "warpstab");
+  const v = (k: string, d: string) => String(staticVal(e?.props?.[k]) ?? d);
+  const [smooth, setSmooth] = useState(v("smooth", "50"));
+  const [method, setMethod] = useState(v("method", "similarity"));
+  const [result, setResult] = useState(v("result", "smooth"));
+  const [framing, setFraming] = useState(v("framing", "autoscale"));
+  useEffect(() => {
+    setSmooth(v("smooth", "50"));
+    setMethod(v("method", "similarity"));
+    setResult(v("result", "smooth"));
+    setFraming(v("framing", "autoscale"));
+  }, [it.id, e?.id]);
+  const cmd = () => `stabilize ${it.id} smooth=${Number(smooth) || 50} method=${method} result=${result} framing=${framing}`;
+  return (
+    <Section title="Warp Stabilizer">
+      <Row label="Result" title="Smooth motion keeps the camera's move without the shake; No motion locks it like a tripod">
+        <select value={result} onChange={(ev) => setResult((ev.target as HTMLSelectElement).value)}>
+          <option value="smooth">Smooth motion</option>
+          <option value="nomotion">No motion</option>
+        </select>
+      </Row>
+      <Row label="Smoothness" title="Percent; 50 smooths over about a second">
+        <input style={{ width: "52px" }} value={smooth} disabled={result === "nomotion"} onInput={(ev) => setSmooth((ev.target as HTMLInputElement).value)} onKeyDown={(ev) => ev.stopPropagation()} />
+        <span style={{ color: "var(--faint)", fontSize: "11px" }}>%</span>
+      </Row>
+      <Row label="Method" title="Position only, position + scale + rotation, or perspective (keystone wobble too)">
+        <select value={method} onChange={(ev) => setMethod((ev.target as HTMLSelectElement).value)}>
+          <option value="position">Position</option>
+          <option value="similarity">Position, Scale, Rotation</option>
+          <option value="perspective">Perspective</option>
+        </select>
+      </Row>
+      <Row label="Framing" title="How the moving edges are hidden">
+        <select value={framing} onChange={(ev) => setFraming((ev.target as HTMLSelectElement).value)}>
+          <option value="autoscale">Stabilize, Crop, Auto-scale</option>
+          <option value="crop">Stabilize, Crop</option>
+          <option value="stabilize">Stabilize Only</option>
+          <option value="fill">Stabilize, Fill Edges</option>
+        </select>
+      </Row>
+      <Row label="">
+        <button class="btn sm" title={e ? "Apply these settings (no new analysis)" : "Analyze the clip and stabilize it"} onClick={() => run(cmd())}>
+          {e ? "Apply" : "Stabilize"}
+        </button>
+        {e && (
+          <>
+            <button class="btn sm ghost" title="Analyze the clip again" onClick={() => run(`${cmd()} analyze`)}>
+              Reanalyze
+            </button>
+            <button class="btn sm ghost" title="Remove the stabilizer" onClick={() => run(`stabilize ${it.id} off`)}>
+              Remove
+            </button>
+          </>
+        )}
+      </Row>
+      <div class="hint">Tracks the whole frame (people and cars moving through it don't count), smooths the camera path and warps each frame. MCP: `stabilize {it.id} smooth=50`.</div>
+    </Section>
+  );
+}
 
 /** After Effects' mask tracking methods, as `track <clip>.<mask> mode=`. */
 const METHODS: [string, string][] = [
@@ -243,6 +305,7 @@ export function TrackerPanel() {
               <div class="hint">Draw a mask (Mask Pen, P) around what should be followed, then track it. Affine and Perspective key the mask path itself.</div>
             )}
           </Section>
+          {it.kind === "clip" && <WarpStab it={it} />}
           <Section title="Track Point · Stabilize · Corner Pin" open={false}>
             <Row label="Region" title="Feature to follow: center x,y and size w,h as fractions of the frame">
               <input style={{ flex: 1, minWidth: "110px" }} value={region} onInput={(e) => setRegion((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.stopPropagation()} />

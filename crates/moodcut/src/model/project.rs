@@ -60,6 +60,29 @@ pub struct Project {
     /// Brand kit used as the default look of titles, captions, shapes and HTML graphics.
     #[serde(default, skip_serializing_if = "Brand::is_empty")]
     pub brand: Brand,
+    /// Warp Stabilizer analyses (`stabilize`), keyed by the `key` of the `warpstab` effects that use them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stabs: BTreeMap<String, Stab>,
+}
+
+/// A Warp Stabilizer analysis: the camera's motion from each frame to the next
+/// over a stretch of one media file, in isotropic fractions of the frame width.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Stab {
+    pub media: String,
+    /// Source time of the first analyzed frame (seconds) and the analysis rate.
+    pub t0: f64,
+    pub fps: f64,
+    /// Size of the analyzed frames (px).
+    pub w: u32,
+    pub h: u32,
+    /// Per frame from the second: the similarity from the previous frame [a, b, tx, ty]
+    /// (x' = a x - b y + tx, y' = b x + a y + ty).
+    pub sim: Vec<[f32; 4]>,
+    /// Per frame from the second: the homography from the previous frame (row-major, h22 = 1).
+    pub hom: Vec<[f32; 8]>,
+    /// Per frame from the second: the share of features that agreed (0..1).
+    pub conf: Vec<f32>,
 }
 
 /// Brand kit: the fonts and colors new titles, captions, shapes and graphics use unless told otherwise,
@@ -224,6 +247,9 @@ pub struct Comp {
     /// Audio submix buses (B1, B2, ...): tracks route to them with `out=` or sends.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub buses: Vec<Bus>,
+    /// An After Effects comp: every visual layer on its own track, new layers on top.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub layers: bool,
 }
 
 /// A send from a track or bus to a bus (a shared reverb, parallel compression).
@@ -401,6 +427,8 @@ pub enum ItemKind {
     Null,
     /// Camera: views the comp's 3D layers (the topmost active camera wins).
     Camera,
+    /// Light: lights the comp's 3D layers (parallel, spot, point or ambient).
+    Light,
 }
 
 impl ItemKind {
@@ -414,6 +442,7 @@ impl ItemKind {
             ItemKind::Comp => "n",
             ItemKind::Null => "l",
             ItemKind::Camera => "k",
+            ItemKind::Light => "i",
         }
     }
     pub fn name(&self) -> &'static str {
@@ -426,12 +455,13 @@ impl ItemKind {
             ItemKind::Comp => "comp",
             ItemKind::Null => "null",
             ItemKind::Camera => "camera",
+            ItemKind::Light => "light",
         }
     }
 
     /// Layers that are never drawn (they only drive other layers).
     pub fn is_invisible(&self) -> bool {
-        matches!(self, ItemKind::Null | ItemKind::Camera)
+        matches!(self, ItemKind::Null | ItemKind::Camera | ItemKind::Light)
     }
 }
 
@@ -675,6 +705,7 @@ impl Comp {
             shutter: 180.0,
             work: None,
             buses: vec![],
+            layers: false,
         }
     }
 
@@ -766,6 +797,7 @@ impl Project {
             stills: BTreeMap::new(),
             camsolves: BTreeMap::new(),
             brand: Brand::default(),
+            stabs: BTreeMap::new(),
         };
         let id = p.next_comp_id();
         p.comps.push(Comp::new(&id, "Main", w, h, fps));

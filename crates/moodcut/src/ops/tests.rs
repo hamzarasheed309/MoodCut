@@ -62,6 +62,7 @@ impl Env for Mock {
             "camtrack" => mock_camera_solve(),
             "planar" => mock_planar(),
             "track" => serde_json::json!({"kind": "region", "samples": [[0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.95], [1.0, 1.0, 0.0, 0.02, 0.0, 1.0, 0.01, 0.9]]}),
+            "stabilize" => mock_stabilize(),
             _ => bail!("no analysis {kind}"),
         })
     }
@@ -75,6 +76,17 @@ pub(crate) fn mock_camera_solve() -> serde_json::Value {
         "frames": [[0.0, 0, 0, 0, 0, 0, 0], [1.0, 0, 0.05, 0, 0.1, 0, 0], [2.0, 0, 0.1, 0, 0.2, 0, 0]],
         "points": [[0.0, 0.3, 1.0, 0.2, 30], [0.3, 0.32, 1.2, 0.3, 25], [-0.3, 0.28, 1.1, 0.3, 20], [0.1, -0.1, 1.4, 0.5, 10]]
     })
+}
+
+/// A handheld camera jittering left and right, one weak frame in the middle.
+pub(crate) fn mock_stabilize() -> serde_json::Value {
+    let frames: Vec<serde_json::Value> = (1..60)
+        .map(|k| {
+            let dx = if k % 2 == 1 { 0.008 } else { -0.008 };
+            serde_json::json!([k as f64 / 30.0, 1.0, 0.0, dx, 0.002, 1.0, 0.0, dx, 0.0, 1.0, 0.002, 0.0, 0.0, if k == 30 { 0.1 } else { 0.9 }])
+        })
+        .collect();
+    serde_json::json!({"kind": "stabilize", "w": 640, "h": 360, "fps": 30.0, "t0": 0.0, "frames": frames})
 }
 
 /// A plane drifting right and down; confidence drops at the end.
@@ -1018,4 +1030,107 @@ fn camera_solve_keys_a_camera_and_places_layers_on_points() {
     // the same through track
     ok(&mut p, "track c1 to=camera");
     assert_eq!(p.comps[0].items().filter(|i| i.kind == ItemKind::Camera).count(), 1, "re-solving reuses the camera");
+}
+
+#[test]
+fn layer_comps_stack_new_layers_on_top_and_reorder_them() {
+    let mut p = proj();
+    ok(&mut p, "comp new 'M' 1920x1080 30 layers\nsolid #000000 at=0 dur=5\ntext 'A' at=0 dur=5\ntext 'B' at=1 dur=2");
+    let order = |p: &Project| super::layers::stack(p.comp("M").unwrap()).iter().map(|(_, i)| i.id.clone()).collect::<Vec<_>>();
+    assert_eq!(order(&p), vec!["t3", "t2", "o1"], "every new layer on top, on its own track");
+    ok(&mut p, "comp use M\nlayer t3 back");
+    assert_eq!(order(&p), vec!["t2", "o1", "t3"]);
+    ok(&mut p, "comp use M\nlayer t3 up");
+    assert_eq!(order(&p), vec!["t2", "t3", "o1"]);
+    ok(&mut p, "comp use M\nlayer o1 to=1");
+    assert_eq!(order(&p), vec!["o1", "t2", "t3"]);
+    // tracks close up in a layer comp: three layers, three tracks
+    assert_eq!(p.comp("M").unwrap().vtracks().count(), 3);
+    let log = ok(&mut p, "comp use M\nlayer list");
+    assert!(log.iter().any(|l| l.starts_with("#1 o1")), "{log:?}");
+}
+
+#[test]
+fn moving_a_layer_in_a_track_comp_keeps_the_others_in_order() {
+    let mut p = proj();
+    ok(&mut p, "add /v/a.mp4 V1 at=0 dur=10\ntext 'T' at=1 dur=3\nsolid #fff at=2 dur=2 V3");
+    let ids = |p: &Project| super::layers::stack(p.main_comp().unwrap()).iter().map(|(_, i)| i.id.clone()).collect::<Vec<_>>();
+    let before = ids(&p);
+    assert_eq!(before[0], "o3");
+    ok(&mut p, "layer o3 down");
+    let after = ids(&p);
+    assert_eq!(after, vec![before[1].clone(), "o3".to_string(), before[2].clone()]);
+}
+
+#[test]
+fn a_locked_layer_refuses_edits_until_unlocked() {
+    let mut p = proj();
+    ok(&mut p, "text 'Hi' at=0 dur=3\nlayer t1 lock=1");
+    let e = err(&mut p, "set t1 size=40");
+    assert!(e.contains("locked"), "{e}");
+    ok(&mut p, "set t1 lock=0\nset t1 size=40");
+}
+
+#[test]
+fn solo_and_guide_switches_are_props() {
+    let mut p = proj();
+    ok(&mut p, "text 'A' at=0 dur=3\ntext 'B' at=0 dur=3\nlayer t1 solo=1 guide=1 preserve=1 effects=0 shy=1");
+    let it = p.item("t1").unwrap();
+    for k in ["solo", "guide", "preserve", "shy"] {
+        assert!(it.props.get(k).is_some_and(|a| a.v.bool()), "{k}");
+    }
+    assert!(it.props.get("effects").is_some_and(|a| !a.v.bool()));
+}
+
+#[test]
+fn lights_and_rigs_are_layers() {
+    let mut p = proj();
+    let log = ok(&mut p, "text 'X' at=0 dur=4 3d=1 extrude=30\nlight rig=studio\nlight type=point intensity=80 as=Bulb");
+    let lights: Vec<&Item> = p.main_comp().unwrap().items().filter(|i| i.kind == ItemKind::Light).collect();
+    assert_eq!(lights.len(), 4, "{log:?}");
+    assert!(lights.iter().any(|l| l.props.get("shadows").is_some_and(|a| a.v.bool())));
+    assert!(lights.iter().all(|l| l.id.starts_with('i')));
+    let bulb = p.item("Bulb").unwrap();
+    assert_eq!(bulb.props.get("type").unwrap().v.str(), "point");
+    // a new light sits in front of the layers
+    assert!(bulb.props.get("z").unwrap().v.num() < 0.0);
+    assert!(err(&mut p, "light rig=disco").contains("unknown light rig"));
+}
+
+#[test]
+fn warp_stabilizer_keeps_its_analysis_and_settings() {
+    let mut p = proj();
+    let log = ok(&mut p, "add /v/shaky.mp4 V1 at=0 dur=2\nstabilize c1 smooth=30 method=position");
+    let it = p.item("c1").unwrap();
+    let e = it.fx.iter().find(|e| e.kind == "warpstab").expect("a warpstab effect");
+    let key = e.props.get("key").unwrap().v.str();
+    assert!(p.stabs.contains_key(&key), "{key}");
+    assert_eq!(p.stabs[&key].sim.len(), 59);
+    assert_eq!(e.props.get("method").unwrap().v.str(), "position");
+    assert!(log.iter().any(|l| l.contains("warp stabilizer")), "{log:?}");
+    assert!(log.iter().any(|l| l.contains("weak tracking")), "{log:?}");
+    // new settings reuse the analysis and the effect
+    ok(&mut p, "stabilize c1 framing=fill");
+    assert_eq!(p.item("c1").unwrap().fx.iter().filter(|e| e.kind == "warpstab").count(), 1);
+    ok(&mut p, "stabilize c1 off");
+    assert!(p.stabs.is_empty(), "the analysis goes with the last effect using it");
+}
+
+#[test]
+fn links_write_expressions_that_read_other_layers() {
+    let mut p = proj();
+    ok(&mut p, "null at=0 dur=5 rot=30 as=ctrl\ntext 'A' at=0 dur=5\nlink t2 rot to=ctrl.rot mult=2\nfx t2 slider value=40\nlink t2 opacity to=f1 mult=0.01");
+    let t = p.item("t2").unwrap();
+    assert_eq!(t.props.get("rot").unwrap().x.as_deref(), Some("(ctrl.rot)*2"));
+    assert!(err(&mut p, "link t2 rot to=nobody.rot").contains("isn't a layer"));
+}
+
+#[test]
+fn text_range_and_decode_presets_build_animators() {
+    let mut p = proj();
+    ok(&mut p, "text 'Hello' at=0 dur=4\nanim t1 rangeIn\nanim t1 decode\nanim t1 wiggleChars");
+    let kinds: Vec<String> = p.item("t1").unwrap().anims.iter().map(|a| a.kind.clone()).collect();
+    assert_eq!(kinds, vec!["range", "decode", "wiggle"]);
+    let off = p.item("t1").unwrap().anims[0].props.get("offset").unwrap();
+    assert_eq!(off.k.len(), 2, "the selection's offset is keyed");
 }

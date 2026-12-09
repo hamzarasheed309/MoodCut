@@ -13,6 +13,9 @@ pub mod pro;
 pub mod templates;
 pub mod tools;
 pub mod tracking;
+pub mod stabilize;
+pub mod three_d;
+pub mod layers;
 
 pub use exec::{run, Env, ExecError, ExecOut, Ui};
 #[cfg(test)]

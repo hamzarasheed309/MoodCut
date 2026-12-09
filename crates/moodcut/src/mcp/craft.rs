@@ -240,7 +240,30 @@ afx B1 rack=podcast-voice
 repair V1
 duck B2 by=B1
 kf A2 vol 0:-30 2:-18
-master lufs=-14 limiter=1 truepeak=1";
+master lufs=-14 limiter=1 truepeak=1
+
+## mograph-3d: 3D title: extruded type, studio lights with shadows on a floor, an orbiting camera, a light sweep and sparks (After Effects style; help mograph, help 3d)
+comp new 'Title' 1920x1080 30 layers
+solid #07080c at=0 dur=6
+solid #1b1f29 w=4000 h=4000 3d=1 rx=90 pos=960,820 at=0 dur=6 as=floor
+text 'LAUNCH' at=0 dur=6 size=240 weight=900 3d=1 extrude=50 castShadows=on as=title
+anim title rangeIn
+fx title lightsweep width=80 intensity=1.2
+kf title.f1 center 0.8:300,540 2.4:1650,540@inOutSine
+light rig=studio at=0 dur=6
+camera at=0 dur=6 move=orbit amount=25
+# sparks on their own layer: the solid is replaced by its particles
+solid #000000 at=0 dur=6 as=sparks
+fx sparks particles pos=960,760 rate=40 life=2 velocity=160 spread=70 gravity=-40 type=spark size=8 endSize=0 color=#ffd27a endColor=#ff4a00 paint=replace
+sfx riser at=0.8
+sfx boom at=1.6
+
+## stabilize: handheld b-roll through the Warp Stabilizer, a locked-off shot, then one look (help tracking)
+add m2 V1 at=0 dur=8
+stabilize c1 smooth=40 framing=autoscale
+add m3 V1 at=8 dur=6
+stabilize c2 result=nomotion
+color V1 natural";
 
 #[cfg(test)]
 mod tests {
@@ -287,6 +310,7 @@ mod tests {
                 "track" => serde_json::json!({"kind": "region", "samples": [[0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.95], [1.0, 1.0, 0.0, 0.02, 0.0, 1.0, 0.01, 0.9], [2.0, 1.0, 0.0, 0.04, 0.0, 1.0, 0.02, 0.4]]}),
                 "camtrack" => crate::ops::tests::mock_camera_solve(),
                 "planar" => crate::ops::tests::mock_planar(),
+                "stabilize" => crate::ops::tests::mock_stabilize(),
                 "audiostats" => serde_json::json!({"secs": 20.0, "integrated": -21.0, "floor": -52.0, "hum": [50.0, 14.0], "bands": [-20.0, -6.0, -8.0, -5.0, -10.0, -20.0], "clipped": 0, "dc": 0.0, "corr": 0.9, "quiet_at": 3.0}),
                 _ => serde_json::json!({"segments": [{"s": 0.5, "e": 60.0, "text": "This is how we did it, step by step, for real."}]}),
             })
@@ -317,7 +341,7 @@ mod tests {
             }
             n += 1;
         }
-        assert_eq!(n, 10);
+        assert_eq!(n, 12);
     }
 
     /// Words of an example, split on spaces outside '...' quotes.

@@ -7,6 +7,7 @@ import { Console } from "./components/Console";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { AlignPanel, CharacterPanel, Inspector } from "./components/Inspector";
 import { EffectsPanel, ProjectPanel } from "./components/LeftPanel";
+import { LayersPanel } from "./components/LayersPanel";
 import { MarkersPanel } from "./components/MarkersPanel";
 import { ProgramMonitor, ScopesPanel, SourceMonitor } from "./components/Monitor";
 import { TimelinePanel } from "./components/TimelinePanel";
@@ -39,4 +40,5 @@ export const PANELS: Record<PanelId, FunctionComponent> = {
   voice: VoicePanel,
   aivideo: VideoPanel,
   meters: MetersPanel,
+  layers: LayersPanel,
 };
