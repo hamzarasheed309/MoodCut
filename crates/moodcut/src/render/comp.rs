@@ -1574,6 +1574,7 @@ impl<'a> CompR<'a> {
         let clip = self.out_rect().pad(fxm.max(0) + 2);
         let mut pre_blurred = false;
         let cam = self.g().camera(t);
+        // a 3D layer (3d=1) goes through the 3D path with a camera, or with lights to light it (the default camera then)
         // a 3D layer's plane, camera and comp -> output transform, for lights and depth of field
         let mut lit: Option<(Plane, Cam, Transform)> = None;
         let mut lb = if let Some(cp) = Self::cornerpin(it) {
@@ -1592,7 +1593,7 @@ impl<'a> CompR<'a> {
                 Some(src) => warp::warp_to_quad(&src, [q[0], q[1], q[2], q[3]], clip),
                 None => None,
             }
-        } else if self.has_3d(it, &w, ex, cam.is_some()) {
+        } else if self.has_3d(it, &w, ex, cam.is_some() || self.scene.lock().is_some()) {
             let post = out_t.pre_concat(ex.mat);
             let cam = cam.unwrap_or_else(|| Cam::default_for(self.comp.w as f64, self.comp.h as f64));
             let plane = self.g().world_plane(it, t, &w, b, (ex.rx, ex.ry), Some(&cam));
