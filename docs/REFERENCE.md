@@ -814,6 +814,9 @@ Text:
  shadowY=6 [num -500..500] Shadow Y offset
  shadowBlur=14 [num 0..200] Shadow blur radius
  reveal=1 [num 0..1] Fraction of characters visible (typewriter style; animate 0->1)
+ onPath='' [text] (static) Text on a path: an SVG path in layer px ('M-400,0 C-200,-260 200,-260 400,0'); the letters follow it and align= picks start, center or end
+ pathOffset=0 [num] Text on a path: slide along it, % of its length (animate it to run the text along)
+ pathPerp=true [bool] (static) Text on a path: letters turn with the path
 Solid:
  color=#ffffff [color] Fill color
  color2=none [color] Gradient end color (none = solid)
@@ -890,9 +893,6 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  autolevels (aka autocontrast autocolor autotone autocorrect): Auto levels: stretch every frame to the full range (perchannel=1 also removes color casts). amount=1 clip=0.005 perchannel=false mask='' mix=1 parallel=false layer=false composite=normal node=''
  softclip (aka highlightrolloff rolloff): Highlight roll-off: compresses highlights above the knee instead of clipping them. knee=0.75 strength=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  filmcurve (aka scurve filmic): Film-style S-curve with a soft toe and shoulder. contrast=0.3 toe=0.1 shoulder=0.1 pivot=0.45 mask='' mix=1 parallel=false layer=false composite=normal node=''
-[stylize]
- halation (aka filmglow): Halation: a red-orange glow around bright highlights, as on film. threshold=0.75 radius=18 amount=0.5 color=#ff4a1a mask='' mix=1 parallel=false layer=false composite=normal node=''
-[color]
  legalize (aka videolimiter broadcastsafe legal): Video limiter: keep levels inside the broadcast-legal range. min=0.063 max=0.922 mode=compress mask='' mix=1 parallel=false layer=false composite=normal node=''
  primaries (aka primary lgg primarybars primariesbars): Resolve primaries: lift / gamma / gain / offset as master (Y) and per-channel (R G B) values, contrast and pivot, saturation, hue, lum mix, temperature / tint, color boost, shadows / highlights and midtone detail. liftY=0 liftR=0 liftG=0 liftB=0 gammaY=0 gammaR=0 gammaG=0 gammaB=0 gainY=1 gainR=1 gainG=1 gainB=1 offsetY=0 offsetR=0 offsetG=0 offsetB=0 contrast=1 pivot=0.435 sat=50 hue=50 lumMix=100 temp=0 tint=0 boost=0 shadows=0 highlights=0 midDetail=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
  logwheels (aka logcolor logcontrols logwheel): Resolve log wheels: shadow / midtone / highlight tint and level in narrow overlapping ranges split at low and high range, plus offset, contrast and pivot (the film-style grade). shadow=none midtone=none highlight=none offset=none shadowL=0 midtoneL=0 highlightL=0 offsetL=0 low=0.333 high=0.55 contrast=1 pivot=0.435 mask='' mix=1 parallel=false layer=false composite=normal node=''
@@ -900,15 +900,15 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  colorwarper (aka warper huesatwarp colorwarp huesatmesh): Resolve color warper: move colors to new hues and saturations with pins, and lift or lower luma by color, smoothly carrying neighboring colors along. pins='' luma='' amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  colorslice (aka slice colorslices subtractive): Resolve color slice: hue, saturation and density (subtractive, film-like richness) per color vector: red, skin, yellow, green, cyan, blue, magenta. redHue=0 redSat=0 redDen=0 skinHue=0 skinSat=0 skinDen=0 yellowHue=0 yellowSat=0 yellowDen=0 greenHue=0 greenSat=0 greenDen=0 cyanHue=0 cyanSat=0 cyanDen=0 blueHue=0 blueSat=0 blueDen=0 magentaHue=0 magentaSat=0 magentaDen=0 density=0 sat=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
  cst (aka colorspacetransform colorspace csc): Color space transform: convert between camera log, scene linear, ACEScct, HDR and display encodings, with tone and gamut mapping (Resolve's CST). from=rec709 to=rec709 tonemap=simple gamut=compress exposure=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
-[blur]
- blur (aka gaussian gaussianblur boxblur fastblur): Gaussian blur. radius=10 dir=both mask='' mix=1 parallel=false layer=false composite=normal node=''
- dirblur (aka motionblurfx directionalblur): Directional (motion) blur. angle=0 length=30 mask='' mix=1 parallel=false layer=false composite=normal node=''
- zoomblur (aka radialblur spinblur): Radial blur: zoom (streaks from a center) or spin (rotational). amount=0.15 cx=0.5 cy=0.5 type=zoom mask='' mix=1 parallel=false layer=false composite=normal node=''
- tiltshift (aka miniature): Tilt-shift: a sharp band with blur above and below (miniature look). center=0.55 width=0.12 soft=0.25 radius=18 angle=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
- smooth (aka surfaceblur skinsmooth beauty bilateral smartblur): Edge-preserving blur (skin smoothing, clean surfaces). radius=6 threshold=0.08 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- lensblur (aka bokeh defocus camerablur cameralensblur): Camera lens blur with blooming bokeh highlights. radius=12 bright=1.5 threshold=0.75 mask='' mix=1 parallel=false layer=false composite=normal node=''
- sharpen (aka unsharp): Unsharp mask sharpening. amount=1 radius=1.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ blackandwhite (aka bwmixer blackwhitemixer): Black & White with a gray mix per color (After Effects / Photoshop Black & White), optionally tinted. reds=40 yellows=60 greens=40 cyans=60 blues=20 magentas=80 tint=none mask='' mix=1 parallel=false layer=false composite=normal node=''
+ colorbalance (aka colourbalance): Color Balance: push shadows, midtones and highlights toward red, green or blue. shadowR=0 shadowG=0 shadowB=0 midR=0 midG=0 midB=0 hiR=0 hiG=0 hiB=0 preserve=true mask='' mix=1 parallel=false layer=false composite=normal node=''
+ colorama (aka gradientmap cyclecolors): Colorama: maps a channel through a cycling palette (thermal and psychedelic looks, gradient maps; animate phase to cycle). input=luma phase=0 cycles=1 palette=rainbow c1=#000000 c2=#ff6a00 c3=#ffffff amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ equalize (aka histogramequalize equalise): Equalize: spreads brightness evenly over the range (histogram equalization). mode=brightness amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ gammapedestalgain (aka gpg pedestal): Gamma / Pedestal / Gain per channel. rGamma=1 gGamma=1 bGamma=1 rPedestal=0 gPedestal=0 bPedestal=0 rGain=1 gGain=1 bGain=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ shadowhighlight (aka shadowshighlights shadowhighlights shadowsandhighlights): Shadow/Highlight: opens up dark areas and recovers bright ones by their local brightness (backlit subjects). shadows=35 highlights=0 radius=30 tonal=50 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ cineon (aka cineonconverter logtolin): Cineon converter: 10-bit log film scans to linear video (or back). mode=logtolin black=95 white=685 gamma=1.7 mask='' mix=1 parallel=false layer=false composite=normal node=''
 [stylize]
+ halation (aka filmglow): Halation: a red-orange glow around bright highlights, as on film. threshold=0.75 radius=18 amount=0.5 color=#ff4a1a mask='' mix=1 parallel=false layer=false composite=normal node=''
  glow (aka bloom): Glow / bloom. radius=24 intensity=1 threshold=0.6 color=none mask='' mix=1 parallel=false layer=false composite=normal node=''
  shadow (aka dropshadow): Drop shadow. color=#000000 opacity=0.6 angle=135 distance=12 blur=16 mask='' mix=1 parallel=false layer=false composite=normal node=''
  stroke (aka outline border): Outline around the layer's alpha. color=#ffffff width=6 mask='' mix=1 parallel=false layer=false composite=normal node=''
@@ -926,6 +926,28 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  bevel (aka bevelalpha bevelemboss): Bevel the layer's edges (text, logos). depth=6 angle=135 intensity=0.6 light=#ffffff dark=#000000 mask='' mix=1 parallel=false layer=false composite=normal node=''
  innershadow: Inner shadow inside the layer's edges. color=#000000 opacity=0.6 angle=135 distance=8 blur=10 mask='' mix=1 parallel=false layer=false composite=normal node=''
  outerglow (aka alphaglow halo neonglow): Colored glow around the layer's alpha (neon text, logo halos). color=#ffdd55 opacity=0.8 size=20 spread=0.1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ cartoon (aka toon celshade): Cartoon: flat shading with dark outlines. detail=4 steps=5 edge=0.25 edgeWidth=1.5 edgeColor=#000000 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ brushstrokes (aka painterly paintstrokes oilpaint): Brush Strokes: a painted look made of short strokes. length=12 size=6 angle=45 random=0.5 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ roughen (aka roughenedges torn): Roughen Edges: eaten, torn, spiky or rusty edges on the layer's alpha (text, logos). type=roughen border=8 sharpness=1 scale=40 complexity=3 evolution=0 color=#5a2d0c mask='' mix=1 parallel=false layer=false composite=normal node=''
+ scatter: Scatter: pixels jumped around randomly (sandy, dissolving looks). amount=10 grain=both animated=true mask='' mix=1 parallel=false layer=false composite=normal node=''
+ glass (aka ccglass glassbump): Glass: a bumpy glass surface from the layer's own brightness, with refraction and light. height=1 soft=6 displace=10 angle=-45 light=0.6 specular=0.4 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ plastic (aka ccplastic): Plastic: shiny embossed lighting from the layer's own brightness. height=1.5 soft=4 displace=0 angle=-45 light=0.8 specular=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ hextile (aka cchextile hexagons hexmosaic): Hex Tile: a hexagonal mosaic. size=24 rotation=0 border=0 borderColor=#000000 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ thresholdrgb (aka ccthresholdrgb): Threshold RGB: a separate threshold per channel. red=0.5 green=0.5 blue=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ innerglow (aka innerglowstyle): Inner Glow (layer style): a glow along the inside of the layer's edges. color=#ffd27a size=16 opacity=0.75 source=edge mask='' mix=1 parallel=false layer=false composite=normal node=''
+ satin (aka satinstyle): Satin (layer style): silky inner shading from offset copies of the layer's shape. color=#000000 opacity=0.5 angle=19 distance=11 size=14 invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
+[blur]
+ blur (aka gaussian gaussianblur boxblur fastblur): Gaussian blur. radius=10 dir=both mask='' mix=1 parallel=false layer=false composite=normal node=''
+ dirblur (aka motionblurfx directionalblur): Directional (motion) blur. angle=0 length=30 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ zoomblur (aka radialblur spinblur): Radial blur: zoom (streaks from a center) or spin (rotational). amount=0.15 cx=0.5 cy=0.5 type=zoom mask='' mix=1 parallel=false layer=false composite=normal node=''
+ tiltshift (aka miniature): Tilt-shift: a sharp band with blur above and below (miniature look). center=0.55 width=0.12 soft=0.25 radius=18 angle=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ smooth (aka surfaceblur skinsmooth beauty bilateral smartblur): Edge-preserving blur (skin smoothing, clean surfaces). radius=6 threshold=0.08 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ lensblur (aka bokeh defocus camerablur cameralensblur): Camera lens blur with blooming bokeh highlights. radius=12 bright=1.5 threshold=0.75 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ sharpen (aka unsharp): Unsharp mask sharpening. amount=1 radius=1.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ channelblur: Channel Blur: blurs red, green, blue and alpha by different amounts. red=0 green=0 blue=0 alpha=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ compoundblur (aka variableblur): Compound Blur: blur that grows with the layer's own brightness (or inverted). max=20 invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
+ vectorblur (aka ccvectorblur): Vector Blur: streaks along the layer's own contours (brushed, flowing looks). amount=10 angle=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ crossblur (aka cccrossblur): Cross Blur: separate horizontal and vertical blur. radiusX=20 radiusY=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
 [generate]
  gradient (aka ramp gradientramp): Gradient overlay (blends over layer content). c1=#000000 c2=#ffffff type=linear angle=90 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  lightleak (aka leak): Animated warm light leaks (screen blend). color=#ff7a18 amount=0.6 speed=0.25 mask='' mix=1 parallel=false layer=false composite=normal node=''
@@ -934,6 +956,22 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  grid (aka gridlines): Grid lines over the layer. spacing=80 width=2 color=#ffffff80 offset=0,0 mask='' mix=1 parallel=false layer=false composite=normal node=''
  fractal (aka fractalnoise clouds noisetexture): Fractal noise texture over the layer (smoke, clouds, animated backgrounds; apply to a solid). scale=240 complexity=5 contrast=1 brightness=0 speed=0.3 type=smooth c1=#000000 c2=#ffffff offset=0,0 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  lensflare (aka flare): Lens flare, screen-blended over the layer (use on footage or an adjustment layer). pos=0,0 brightness=1 color=#ffd7a0 rays=10 streak=0.6 ghosts=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ particles (aka particleworld ccparticleworld particlesystems ccparticlesystems particlesystemsii particleplayground emitter): Particles (CC Particle World / Particle Systems II): an emitter shooting particles with gravity, drag, wind, size, color and opacity over life; exact on every frame. rate=40 life=1.5 pos=center radiusX=0 radiusY=0 velocity=320 velRandom=0.5 direction=0 spread=360 gravity=250 resistance=0 wind=0,0 type=faded size=14 endSize=4 sizeRandom=0.4 color=#ffffff endColor=#ff7a18 opacity=1 fadeIn=0.1 fadeOut=0.5 spin=0 streak=0.04 seed=1 paint=over mask='' mix=1 parallel=false layer=false composite=normal node=''
+ rainfall (aka ccrainfall rain): Rainfall: falling rain streaks over the layer. amount=400 speed=2400 angle=12 length=50 width=1.5 opacity=0.35 color=#dfe8f0 depth=0.6 seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ snowfall (aka ccsnowfall snow): Snowfall: drifting snow over the layer. amount=300 speed=90 size=6 wiggle=30 wind=10 opacity=0.9 color=#ffffff depth=0.7 seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ bubbles (aka ccbubbles): Bubbles: rising, wobbling bubbles over the layer. amount=60 speed=120 size=24 wobble=20 opacity=0.8 color=#cfefff seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ starburst (aka ccstarburst starfield warpspeed hyperspace): Star Burst: a field of stars flying toward the camera (hyperspace, space flights). amount=400 speed=0.6 size=3 streak=0.5 center=center color=#ffffff seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ lightning (aka advancedlightning bolt electricity): Lightning: a branching electric bolt between two points that strikes again and again. from=960,80 to=960,1000 branches=0.35 detail=6 chaos=0.25 width=3 glow=18 color=#5aa9ff core=#ffffff rate=12 flicker=0.3 seed=1 paint=add mask='' mix=1 parallel=false layer=false composite=normal node=''
+ beam (aka laser laserbeam): Beam: a glowing laser shot from one point to another (animate time 0 -> 1). from=200,540 to=1720,540 time=1 length=0.4 width=8 endWidth=8 soft=0.5 color=#ff3b6b core=#ffffff glow=20 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ lightrays (aka cclightrays godrays rays lightburst cclightburst volumetric): Light Rays: streaks of light radiating from a point through the layer's bright parts (god rays; threshold=0 is a light burst of the whole layer). center=center intensity=1 length=0.35 threshold=0.55 color=none mask='' mix=1 parallel=false layer=false composite=normal node=''
+ lightsweep (aka cclightsweep shine glint): Light Sweep: a band of light passing across the layer (logo and text shines; animate center). center=center angle=-30 width=60 soft=0.7 intensity=0.8 color=#ffffff shape=smooth mask='' mix=1 parallel=false layer=false composite=normal node=''
+ cellpattern (aka cell worley voronoi): Cell Pattern: bubbles, crystals, plates or tubes (Worley noise) over the layer; on a solid it makes a background. type=bubbles size=80 evolution=0 contrast=1 brightness=0 c1=#000000 c2=#ffffff offset=0,0 invert=false amount=1 seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ radiowaves (aka radiowave pulses shockwave): Radio Waves: rings expanding from a point (pings, sonar, pulses). center=center frequency=1.5 speed=300 width=6 life=2 color=#ffffff opacity=1 shape=circle soft=0.3 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ circle (aka circlefx ringfx): Circle: a filled circle or a ring drawn on the layer. center=center radius=200 thickness=0 feather=0 color=#ffffff invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
+ maskstroke (aka strokemask writeon pathstroke strokepath): Stroke along the layer's masks with start and end (After Effects' Stroke; animate end 0 -> 100 to write it on). path='' color=#ffffff width=6 start=0 end=100 hardness=1 dash='' paint=over mask='' mix=1 parallel=false layer=false composite=normal node=''
+ vegas (aka ccvegas marchingants): Vegas: dashes of light running along the layer's masks (animate rotation). path='' segments=8 length=0.5 rotation=0 width=4 color=#ffffff glow=0 paint=over mask='' mix=1 parallel=false layer=false composite=normal node=''
+ timecode (aka timecodefx burnin): Timecode: timecode or frame numbers burned into the layer (review copies). format=timecode pos=960,1000 size=48 color=#ffffff bg=#000000aa offset=0 source=comp mask='' mix=1 parallel=false layer=false composite=normal node=''
+ numbers (aka numbersfx): Numbers: a number drawn on the layer (key value to count), with decimals, separators, prefix and suffix. value=0 decimals=0 prefix='' suffix='' separators=true pos=center size=96 color=#ffffff font=Inter mask='' mix=1 parallel=false layer=false composite=normal node=''
 [distort]
  wave (aka wavewarp): Wave warp. amp=12 length=120 speed=1 dir=h mask='' mix=1 parallel=false layer=false composite=normal node=''
  twirl (aka swirl): Twirl around a center. angle=90 radius=0.4 cx=0.5 cy=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
@@ -951,54 +989,6 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  lens (aka lensdistortion barrel optics opticscompensation lenscorrection): Lens distortion: barrel (+) or pincushion (-); negative removes action-cam curvature. amount=0.25 zoom=1 cx=0.5 cy=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
  turbulence (aka turbulentdisplace displace warpnoise): Turbulent displace: organic wobble, heat haze, liquid. amount=20 size=120 complexity=3 speed=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
  tile (aka motiontile repeat): Motion tile: repeat the layer to fill a larger area (mirror for seamless edges). outW=3 outH=3 tileW=1 tileH=1 mirror=false phase=0,0
-[keying]
- chromakey (aka greenscreen keylight key): Remove a key color (green screen). color=#00ff00 similarity=0.35 smooth=0.12 spill=0.6 auto=false clipBlack=0 clipWhite=1 edge=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
- lightwrap: Light wrap: the background's light bleeding onto a keyed subject's edge (pick color from the background). color=#ffffff width=12 amount=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
- matteclean (aka despeckle cleanmatte): Clean a key: remove specks and fill pinholes in the alpha. size=2 soft=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
- lumakey: Key out dark (or bright) areas. threshold=0.1 smooth=0.1 invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
- choke (aka matterchoke simplechoker erode mattechoker): Matte choker: shrink (+) or spread (-) the alpha edge after a key. amount=2 soft=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- spill (aka spillsuppress despill spillsuppressor): Spill suppressor: remove green/blue spill from edges after a key. color=#00ff00 amount=0.7 mask='' mix=1 parallel=false layer=false composite=normal node=''
-[transition]
- linearwipe: Linear wipe: hides the layer along a line (animate completion 0->100). completion=0 angle=90 feather=0
- radialwipe (aka clockwipefx): Radial wipe: clock-hand reveal around a center. completion=0 start=0 cx=0.5 cy=0.5 dir=cw feather=0
- iriswipe (aka circlewipe): Iris wipe: a circle closes onto the center (invert opens from the center). completion=0 cx=0.5 cy=0.5 feather=0 invert=false
- blockdissolve (aka dissolveblocks): Block dissolve: the layer disappears in random blocks. completion=0 size=16 soft=0
- venetianblinds (aka blindsfx stripes): Venetian blinds wipe. completion=0 angle=0 width=40 feather=0
- gradientwipe (aka lumawipefx): Gradient wipe: dark areas disappear first (by the layer's own luminance). completion=0 soft=0.1 invert=false
-[time]
- posterizetime (aka framerate choppy stutter lowfps): Posterize time: the layer updates at a lower frame rate (stop-motion look). fps=12
- echo (aka trails timeecho ghosting): Echo: trails of the layer's earlier frames. time=0.05 count=4 decay=0.6 mode=behind
-[color]
- blackandwhite (aka bwmixer blackwhitemixer): Black & White with a gray mix per color (After Effects / Photoshop Black & White), optionally tinted. reds=40 yellows=60 greens=40 cyans=60 blues=20 magentas=80 tint=none mask='' mix=1 parallel=false layer=false composite=normal node=''
- colorbalance (aka colourbalance): Color Balance: push shadows, midtones and highlights toward red, green or blue. shadowR=0 shadowG=0 shadowB=0 midR=0 midG=0 midB=0 hiR=0 hiG=0 hiB=0 preserve=true mask='' mix=1 parallel=false layer=false composite=normal node=''
- colorama (aka gradientmap cyclecolors): Colorama: maps a channel through a cycling palette (thermal and psychedelic looks, gradient maps; animate phase to cycle). input=luma phase=0 cycles=1 palette=rainbow c1=#000000 c2=#ff6a00 c3=#ffffff amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- equalize (aka histogramequalize equalise): Equalize: spreads brightness evenly over the range (histogram equalization). mode=brightness amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- gammapedestalgain (aka gpg pedestal): Gamma / Pedestal / Gain per channel. rGamma=1 gGamma=1 bGamma=1 rPedestal=0 gPedestal=0 bPedestal=0 rGain=1 gGain=1 bGain=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- shadowhighlight (aka shadowshighlights shadowhighlights shadowsandhighlights): Shadow/Highlight: opens up dark areas and recovers bright ones by their local brightness (backlit subjects). shadows=35 highlights=0 radius=30 tonal=50 mask='' mix=1 parallel=false layer=false composite=normal node=''
- cineon (aka cineonconverter logtolin): Cineon converter: 10-bit log film scans to linear video (or back). mode=logtolin black=95 white=685 gamma=1.7 mask='' mix=1 parallel=false layer=false composite=normal node=''
-[channel]
- setchannels (aka setchannel shiftchannels shiftchannel channelshift): Set / Shift Channels: takes each output channel from any input channel. red=red green=green blue=blue alpha=alpha mask='' mix=1 parallel=false layer=false composite=normal node=''
- minimax (aka minmax dilate): Minimax: spreads the brightest (max) or darkest (min) value over a radius, per channel. op=max radius=2 channel=rgba mask='' mix=1 parallel=false layer=false composite=normal node=''
- arithmetic: Arithmetic: combines each channel with a constant (and, or, xor, add, subtract, multiply, difference, min, max, screen). op=add r=0 g=0 b=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
- unmult (aka removeblack unmultiply knockoutblack): Unmult: black becomes transparent and bright stays (flares, fire, light leaks and particles shot on black), without changing the blend mode. amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- removecolormatting (aka unpremultiply dematte): Remove Color Matting: undoes a background color premultiplied into semi-transparent edges. color=#000000 mask='' mix=1 parallel=false layer=false composite=normal node=''
- solidcomposite (aka solidbg): Solid Composite: the layer over a solid color. color=#000000 opacity=1 source=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
-[keying]
- colorrange (aka colorrangekey): Color Range key: removes colors near a key color (uneven or multicolored screens). color=#00ff00 space=lab range=0.15 soft=0.08 mask='' mix=1 parallel=false layer=false composite=normal node=''
- extract (aka extractkey luminancekey): Extract: keeps the pixels inside a brightness (or channel) range, with soft edges. channel=luma black=0 white=1 softBlack=0 softWhite=0 invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
- linearkey (aka linearcolorkey): Linear Color Key: removes (or keeps only) a color by RGB, hue or chroma distance. color=#00ff00 match=rgb tolerance=0.1 soft=0.1 mode=key mask='' mix=1 parallel=false layer=false composite=normal node=''
-[noise]
- median (aka medianfilter): Median: each pixel becomes the median of its neighbors (removes specks; a watercolor look at large radii). radius=2 mask='' mix=1 parallel=false layer=false composite=normal node=''
- dust (aka dustscratches dustandscratches despot): Dust & Scratches: removes small specks that differ from their surroundings more than the threshold. radius=2 threshold=0.1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- noisealpha: Noise Alpha: random transparency noise (dissolving, dusty edges). amount=0.5 size=1 animated=true mask='' mix=1 parallel=false layer=false composite=normal node=''
- noisehls (aka noisehlsauto): Noise HLS: random noise in hue, lightness and saturation. hue=0 lightness=10 saturation=0 size=1 animated=true mask='' mix=1 parallel=false layer=false composite=normal node=''
- removegrain (aka degrain reducegrain): Remove Grain: edge-preserving noise reduction on the picture. strength=0.5 radius=2.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
-[blur]
- channelblur: Channel Blur: blurs red, green, blue and alpha by different amounts. red=0 green=0 blue=0 alpha=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
- compoundblur (aka variableblur): Compound Blur: blur that grows with the layer's own brightness (or inverted). max=20 invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
- vectorblur (aka ccvectorblur): Vector Blur: streaks along the layer's own contours (brushed, flowing looks). amount=10 angle=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
- crossblur (aka cccrossblur): Cross Blur: separate horizontal and vertical blur. radiusX=20 radiusY=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
-[distort]
  spherize: Spherize: wraps the picture around a sphere bulging out (or in, negative). amount=0.5 radius=300 center=center mask='' mix=1 parallel=false layer=false composite=normal node=''
  magnify (aka magnifier loupe): Magnify: a magnifying glass over part of the picture. center=center size=200 mag=200 shape=circle feather=0 border=0 borderColor=#ffffff mask='' mix=1 parallel=false layer=false composite=normal node=''
  warp (aka photoshopwarp warpstyle textwarp): Warp styles like Photoshop / After Effects Warp: arc, arc upper/lower, arch, bulge, shell, flag, wave, fish, rise, fisheye, inflate, squeeze, twist. style=arc bend=50 hdist=0 vdist=0 axis=h mask='' mix=1 parallel=false layer=false composite=normal node=''
@@ -1010,42 +1000,23 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  flomotion (aka ccflomotion): Flo Motion: pinches or pushes the picture around two knots. knot1=0.3,0.5 amount1=0.5 knot2=0.7,0.5 amount2=-0.5 size=0.35 mask='' mix=1 parallel=false layer=false composite=normal node=''
  puppet (aka puppetpin pinwarp puppettool): Puppet pins: pin points of the layer, then move them (keyframe d1..d8) to bend it like a puppet; the rest follows rigidly. pins=.5,.15 d1=0,0 d2=0,0 d3=0,0 d4=0,0 d5=0,0 d6=0,0 d7=0,0 d8=0,0 mode=rigid mask='' mix=1 parallel=false layer=false composite=normal node=''
  displacemap (aka displacementmap displacement): Displacement: shifts pixels by the layer's own brightness or channel, or by fractal noise (heat haze, glass, glitches). by=luma h=20 v=20 scale=120 speed=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
-[generate]
- particles (aka particleworld ccparticleworld particlesystems ccparticlesystems particlesystemsii particleplayground emitter): Particles (CC Particle World / Particle Systems II): an emitter shooting particles with gravity, drag, wind, size, color and opacity over life; exact on every frame. rate=40 life=1.5 pos=center radiusX=0 radiusY=0 velocity=320 velRandom=0.5 direction=0 spread=360 gravity=250 resistance=0 wind=0,0 type=faded size=14 endSize=4 sizeRandom=0.4 color=#ffffff endColor=#ff7a18 opacity=1 fadeIn=0.1 fadeOut=0.5 spin=0 streak=0.04 seed=1 paint=over mask='' mix=1 parallel=false layer=false composite=normal node=''
- rainfall (aka ccrainfall rain): Rainfall: falling rain streaks over the layer. amount=400 speed=2400 angle=12 length=50 width=1.5 opacity=0.35 color=#dfe8f0 depth=0.6 seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- snowfall (aka ccsnowfall snow): Snowfall: drifting snow over the layer. amount=300 speed=90 size=6 wiggle=30 wind=10 opacity=0.9 color=#ffffff depth=0.7 seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- bubbles (aka ccbubbles): Bubbles: rising, wobbling bubbles over the layer. amount=60 speed=120 size=24 wobble=20 opacity=0.8 color=#cfefff seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- starburst (aka ccstarburst starfield warpspeed hyperspace): Star Burst: a field of stars flying toward the camera (hyperspace, space flights). amount=400 speed=0.6 size=3 streak=0.5 center=center color=#ffffff seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- lightning (aka advancedlightning bolt electricity): Lightning: a branching electric bolt between two points that strikes again and again. from=960,80 to=960,1000 branches=0.35 detail=6 chaos=0.25 width=3 glow=18 color=#5aa9ff core=#ffffff rate=12 flicker=0.3 seed=1 paint=add mask='' mix=1 parallel=false layer=false composite=normal node=''
- beam (aka laser laserbeam): Beam: a glowing laser shot from one point to another (animate time 0 -> 1). from=200,540 to=1720,540 time=1 length=0.4 width=8 endWidth=8 soft=0.5 color=#ff3b6b core=#ffffff glow=20 mask='' mix=1 parallel=false layer=false composite=normal node=''
- lightrays (aka cclightrays godrays rays lightburst cclightburst volumetric): Light Rays: streaks of light radiating from a point through the layer's bright parts (god rays; threshold=0 is a light burst of the whole layer). center=center intensity=1 length=0.35 threshold=0.55 color=none mask='' mix=1 parallel=false layer=false composite=normal node=''
- lightsweep (aka cclightsweep shine glint): Light Sweep: a band of light passing across the layer (logo and text shines; animate center). center=center angle=-30 width=60 soft=0.7 intensity=0.8 color=#ffffff shape=smooth mask='' mix=1 parallel=false layer=false composite=normal node=''
- cellpattern (aka cell worley voronoi): Cell Pattern: bubbles, crystals, plates or tubes (Worley noise) over the layer; on a solid it makes a background. type=bubbles size=80 evolution=0 contrast=1 brightness=0 c1=#000000 c2=#ffffff offset=0,0 invert=false amount=1 seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- radiowaves (aka radiowave pulses shockwave): Radio Waves: rings expanding from a point (pings, sonar, pulses). center=center frequency=1.5 speed=300 width=6 life=2 color=#ffffff opacity=1 shape=circle soft=0.3 mask='' mix=1 parallel=false layer=false composite=normal node=''
- circle (aka circlefx ringfx): Circle: a filled circle or a ring drawn on the layer. center=center radius=200 thickness=0 feather=0 color=#ffffff invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
- maskstroke (aka strokemask writeon pathstroke strokepath): Stroke along the layer's masks with start and end (After Effects' Stroke; animate end 0 -> 100 to write it on). path='' color=#ffffff width=6 start=0 end=100 hardness=1 dash='' paint=over mask='' mix=1 parallel=false layer=false composite=normal node=''
- vegas (aka ccvegas marchingants): Vegas: dashes of light running along the layer's masks (animate rotation). path='' segments=8 length=0.5 rotation=0 width=4 color=#ffffff glow=0 paint=over mask='' mix=1 parallel=false layer=false composite=normal node=''
- timecode (aka timecodefx burnin): Timecode: timecode or frame numbers burned into the layer (review copies). format=timecode pos=960,1000 size=48 color=#ffffff bg=#000000aa offset=0 source=comp mask='' mix=1 parallel=false layer=false composite=normal node=''
- numbers (aka numbersfx): Numbers: a number drawn on the layer (key value to count), with decimals, separators, prefix and suffix. value=0 decimals=0 prefix='' suffix='' separators=true pos=center size=96 color=#ffffff font=Inter mask='' mix=1 parallel=false layer=false composite=normal node=''
-[perspective]
- anaglyph (aka 3dglasses stereo3d): 3D Glasses: a red/cyan anaglyph of the layer offset left and right. offset=8 mode=redcyan mask='' mix=1 parallel=false layer=false composite=normal node=''
- radialshadow: Radial Shadow: a shadow cast from a point light onto the plane behind (bigger and softer farther from the light). light=960,0 distance=25 opacity=0.5 soft=10 color=#000000 alone=false mask='' mix=1 parallel=false layer=false composite=normal node=''
- beveledges: Bevel Edges: a beveled, lit frame around the layer's edges (buttons, tiles). thickness=0.06 angle=-45 intensity=0.4 color=#ffffff mask='' mix=1 parallel=false layer=false composite=normal node=''
- spotlight (aka ccspotlight): Spotlight: a pool of light on the layer, darker outside it. center=center size=300 feather=200 intensity=0.3 darkness=0.6 color=#ffffff aspect=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
-[stylize]
- cartoon (aka toon celshade): Cartoon: flat shading with dark outlines. detail=4 steps=5 edge=0.25 edgeWidth=1.5 edgeColor=#000000 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- brushstrokes (aka painterly paintstrokes oilpaint): Brush Strokes: a painted look made of short strokes. length=12 size=6 angle=45 random=0.5 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- roughen (aka roughenedges torn): Roughen Edges: eaten, torn, spiky or rusty edges on the layer's alpha (text, logos). type=roughen border=8 sharpness=1 scale=40 complexity=3 evolution=0 color=#5a2d0c mask='' mix=1 parallel=false layer=false composite=normal node=''
- scatter: Scatter: pixels jumped around randomly (sandy, dissolving looks). amount=10 grain=both animated=true mask='' mix=1 parallel=false layer=false composite=normal node=''
- glass (aka ccglass glassbump): Glass: a bumpy glass surface from the layer's own brightness, with refraction and light. height=1 soft=6 displace=10 angle=-45 light=0.6 specular=0.4 mask='' mix=1 parallel=false layer=false composite=normal node=''
- plastic (aka ccplastic): Plastic: shiny embossed lighting from the layer's own brightness. height=1.5 soft=4 displace=0 angle=-45 light=0.8 specular=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- hextile (aka cchextile hexagons hexmosaic): Hex Tile: a hexagonal mosaic. size=24 rotation=0 border=0 borderColor=#000000 mask='' mix=1 parallel=false layer=false composite=normal node=''
- thresholdrgb (aka ccthresholdrgb): Threshold RGB: a separate threshold per channel. red=0.5 green=0.5 blue=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
- innerglow (aka innerglowstyle): Inner Glow (layer style): a glow along the inside of the layer's edges. color=#ffd27a size=16 opacity=0.75 source=edge mask='' mix=1 parallel=false layer=false composite=normal node=''
- satin (aka satinstyle): Satin (layer style): silky inner shading from offset copies of the layer's shape. color=#000000 opacity=0.5 angle=19 distance=11 size=14 invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
-[utility]
- growbounds (aka grow): Grow Bounds: gives the effects after it room to draw outside the layer. pixels=100 mask='' mix=1 parallel=false layer=false composite=normal node=''
+[keying]
+ chromakey (aka greenscreen keylight key): Remove a key color (green screen). color=#00ff00 similarity=0.35 smooth=0.12 spill=0.6 auto=false clipBlack=0 clipWhite=1 edge=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ lightwrap: Light wrap: the background's light bleeding onto a keyed subject's edge (pick color from the background). color=#ffffff width=12 amount=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ matteclean (aka despeckle cleanmatte): Clean a key: remove specks and fill pinholes in the alpha. size=2 soft=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ lumakey: Key out dark (or bright) areas. threshold=0.1 smooth=0.1 invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
+ choke (aka matterchoke simplechoker erode mattechoker): Matte choker: shrink (+) or spread (-) the alpha edge after a key. amount=2 soft=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ spill (aka spillsuppress despill spillsuppressor): Spill suppressor: remove green/blue spill from edges after a key. color=#00ff00 amount=0.7 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ colorrange (aka colorrangekey): Color Range key: removes colors near a key color (uneven or multicolored screens). color=#00ff00 space=lab range=0.15 soft=0.08 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ extract (aka extractkey luminancekey): Extract: keeps the pixels inside a brightness (or channel) range, with soft edges. channel=luma black=0 white=1 softBlack=0 softWhite=0 invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
+ linearkey (aka linearcolorkey): Linear Color Key: removes (or keeps only) a color by RGB, hue or chroma distance. color=#00ff00 match=rgb tolerance=0.1 soft=0.1 mode=key mask='' mix=1 parallel=false layer=false composite=normal node=''
 [transition]
+ linearwipe: Linear wipe: hides the layer along a line (animate completion 0->100). completion=0 angle=90 feather=0
+ radialwipe (aka clockwipefx): Radial wipe: clock-hand reveal around a center. completion=0 start=0 cx=0.5 cy=0.5 dir=cw feather=0
+ iriswipe (aka circlewipe): Iris wipe: a circle closes onto the center (invert opens from the center). completion=0 cx=0.5 cy=0.5 feather=0 invert=false
+ blockdissolve (aka dissolveblocks): Block dissolve: the layer disappears in random blocks. completion=0 size=16 soft=0
+ venetianblinds (aka blindsfx stripes): Venetian blinds wipe. completion=0 angle=0 width=40 feather=0
+ gradientwipe (aka lumawipefx): Gradient wipe: dark areas disappear first (by the layer's own luminance). completion=0 soft=0.1 invert=false
  cardwipe (aka cardflip): Card Wipe: the layer flips away card by card. completion=0 rows=6 cols=10 axis=y order=left spread=0.6
  gridwipe (aka ccgridwipe): Grid Wipe: squares shrink away across the layer. completion=0 size=60 angle=45
  jaws (aka ccjaws): Jaws: a jagged, toothed edge wipe. completion=0 angle=0 teeth=60 height=40
@@ -1053,9 +1024,31 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  linesweep (aka cclinesweep stripeswipe): Line Sweep: staggered stripes wipe the layer away. completion=0 angle=45 thickness=30 slant=0.5
  blockload (aka ccblockload): Block Load: the layer appears in ever finer blocks (animate completion 0 -> 100). completion=100 blocks=8
 [time]
+ posterizetime (aka framerate choppy stutter lowfps): Posterize time: the layer updates at a lower frame rate (stop-motion look). fps=12
+ echo (aka trails timeecho ghosting): Echo: trails of the layer's earlier frames. time=0.05 count=4 decay=0.6 mode=behind
  forcemblur (aka ccforcemotionblur forcemotionblur pixelmotionblur): Force Motion Blur: averages the layer over the shutter (motion blur for movement inside precomps and footage). samples=8 shutter=180
  widetime (aka ccwidetime): Wide Time: blends the frames before and after (dreamy smears). forward=3 backward=3
  timedifference (aka timediff framedifference): Time Difference: the difference between the layer now and at another time (motion outlines). offset=-0.033 contrast=1 absolute=true
+[channel]
+ setchannels (aka setchannel shiftchannels shiftchannel channelshift): Set / Shift Channels: takes each output channel from any input channel. red=red green=green blue=blue alpha=alpha mask='' mix=1 parallel=false layer=false composite=normal node=''
+ minimax (aka minmax dilate): Minimax: spreads the brightest (max) or darkest (min) value over a radius, per channel. op=max radius=2 channel=rgba mask='' mix=1 parallel=false layer=false composite=normal node=''
+ arithmetic: Arithmetic: combines each channel with a constant (and, or, xor, add, subtract, multiply, difference, min, max, screen). op=add r=0 g=0 b=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ unmult (aka removeblack unmultiply knockoutblack): Unmult: black becomes transparent and bright stays (flares, fire, light leaks and particles shot on black), without changing the blend mode. amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ removecolormatting (aka unpremultiply dematte): Remove Color Matting: undoes a background color premultiplied into semi-transparent edges. color=#000000 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ solidcomposite (aka solidbg): Solid Composite: the layer over a solid color. color=#000000 opacity=1 source=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+[noise]
+ median (aka medianfilter): Median: each pixel becomes the median of its neighbors (removes specks; a watercolor look at large radii). radius=2 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ dust (aka dustscratches dustandscratches despot): Dust & Scratches: removes small specks that differ from their surroundings more than the threshold. radius=2 threshold=0.1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ noisealpha: Noise Alpha: random transparency noise (dissolving, dusty edges). amount=0.5 size=1 animated=true mask='' mix=1 parallel=false layer=false composite=normal node=''
+ noisehls (aka noisehlsauto): Noise HLS: random noise in hue, lightness and saturation. hue=0 lightness=10 saturation=0 size=1 animated=true mask='' mix=1 parallel=false layer=false composite=normal node=''
+ removegrain (aka degrain reducegrain): Remove Grain: edge-preserving noise reduction on the picture. strength=0.5 radius=2.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+[perspective]
+ anaglyph (aka 3dglasses stereo3d): 3D Glasses: a red/cyan anaglyph of the layer offset left and right. offset=8 mode=redcyan mask='' mix=1 parallel=false layer=false composite=normal node=''
+ radialshadow: Radial Shadow: a shadow cast from a point light onto the plane behind (bigger and softer farther from the light). light=960,0 distance=25 opacity=0.5 soft=10 color=#000000 alone=false mask='' mix=1 parallel=false layer=false composite=normal node=''
+ beveledges: Bevel Edges: a beveled, lit frame around the layer's edges (buttons, tiles). thickness=0.06 angle=-45 intensity=0.4 color=#ffffff mask='' mix=1 parallel=false layer=false composite=normal node=''
+ spotlight (aka ccspotlight): Spotlight: a pool of light on the layer, darker outside it. center=center size=300 feather=200 intensity=0.3 darkness=0.6 color=#ffffff aspect=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+[utility]
+ growbounds (aka grow): Grow Bounds: gives the effects after it room to draw outside the layer. pixels=100 mask='' mix=1 parallel=false layer=false composite=normal node=''
 [control]
  slider (aka slidercontrol): Slider Control: a number for expressions (effect('Slider')). value=0
  anglecontrol (aka angle): Angle Control: an angle for expressions. value=0
@@ -1204,6 +1197,7 @@ Per-character animators: enter=<preset> exit=<preset> or `anim <text> <preset>`;
 Animator kinds: in (from props -> normal), out (normal -> props), loop (wave: x/y/rot amplitude, freq, phase), hl (highlight units at times= list, karaoke),
  range (After Effects' range selector: the props apply to the units between start and end % plus offset %, shaped square|rampup|rampdown|triangle|round|smooth, times amount; keyframe offset or start/end: anim t5 rangeIn, or set t5.x1 kind=range shape=smooth end=30 then kf t5.x1 offset 0:-30 1.2:100@outCubic),
  wiggle (wiggly selector: units take the props by a random, smoothly changing amount: wiggles per second, correlation %), decode (characters scramble through chars= until their turn: anim t5 decode).
+Text on a path: text 'ALONG THE CURVE' onPath='M-400,0 C-200,-260 200,-260 400,0' align=left, then kf <text> pathOffset 0:0 3:60 runs it along (pathPerp=0 keeps letters upright; the path is in layer px around the layer position).
 Animator props: unit char|word|line, order forward|reverse|center|edges|random, stagger, dur, delay, ease, times, opacity x y scale rot blur tracking color freq phase.
 Captions: `captions <clip> style=bold|box|minimal|neon words=3 hl=#ffd60a` (needs analyze transcript).
 Text props:
@@ -1229,6 +1223,9 @@ Text props:
  shadowY=6 [num -500..500] Shadow Y offset
  shadowBlur=14 [num 0..200] Shadow blur radius
  reveal=1 [num 0..1] Fraction of characters visible (typewriter style; animate 0->1)
+ onPath='' [text] (static) Text on a path: an SVG path in layer px ('M-400,0 C-200,-260 200,-260 400,0'); the letters follow it and align= picks start, center or end
+ pathOffset=0 [num] Text on a path: slide along it, % of its length (animate it to run the text along)
+ pathPerp=true [bool] (static) Text on a path: letters turn with the path
 Animator props:
  unit=char [char|word|line] (static) Animate per character, word or line
  order=forward [forward|reverse|center|edges|random] (static) Stagger order
