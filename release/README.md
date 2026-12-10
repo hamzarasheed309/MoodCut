@@ -1,6 +1,6 @@
 # MoodCut for Windows
 
-`windows-x64/MoodCut-Setup-x64.exe` is the installer. `windows-x64/MoodCutApp.exe` is the editor as a Windows app (its
+The installer, `MoodCut-Setup-x64.exe`, is on the [latest release](https://github.com/hamzarasheed309/MoodCut/releases/latest) (with FFmpeg it is over GitHub's 100 MB file limit for this folder). `windows-x64/MoodCutApp.exe` is the editor as a Windows app (its
 own native window, no console) and `windows-x64/moodcut.exe` the same program as a command line: editor, MCP server for
 Claude, ChatGPT and other AI apps, and HTML graphics renderer. Each works as a portable file. Both are built
 and tested by CI on Windows (unit tests, a render, the quality check and exports on a machine without FFmpeg, and a
