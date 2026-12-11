@@ -9,7 +9,7 @@ MoodCut: AI-native video editor. Loop: media import -> view -> edit (batch many 
 Ids: m1 media, c2 clips, t3 text, g4 shapes, o5 solids, j6 adjustment, n7 nested comps, s1 comps; sub-objects c2.f1 (effect) c2.m1 (mask) g4.s1 (shape) t3.x1 (text animator).
 Tracks: V1 is the bottom video track (higher = on top), A1.. audio. Times are seconds.
 Scripts are atomic: if any line fails nothing changes and the error names the line.
-Topics: workflow (a complete edit from one request, step by step), direction (creative director: brief -> concept -> treatment -> build -> review; design and editing direction; rules that keep the work grounded in what was seen and done), features (every feature: when to use it, the command, how to verify it, when not to), style (pro editing + motion design rules (hook, pacing, sound, type, easing) as commands), recipes (complete scripts for Reels, YouTube, montage, promo, podcast, documentary, tutorial), platforms (Reels/TikTok/Shorts/YouTube/feed/ads specs and UI safe zones), sfx (sound design: whoosh, riser, hit, pop... placed on cuts, titles and beats), brand (brand kit: font + colors every title, caption and graphic uses), edit (every MoodCut Script command), tools (Premiere Pro / After Effects tools and panels as commands), masks (After Effects masks, Resolve windows and qualifiers, roto vertices, matte finesse, matte view, keying), tracking (mask, point, planar (perspective) and 3D camera tracking, the Warp Stabilizer), layers (After Effects layer stack: layer comps, order, switches (solo, shy, lock, guide, preserve transparency, fx), parenting, links (pick whip), expression controls), mograph (After Effects motion graphics: 3D type with extrusion, lights and shadows, camera rigs and depth of field, particles and generators, text range selectors, shape path operators, puppet pins), grade (DaVinci Resolve color page: nodes, primaries, wheels, curves, warper, qualifiers, windows, color management, groups, match), mix (buses, sends, automation, processors, repair, audio scopes, stems), voice (AI voice-over with ElevenLabs: library and cloned voices, clone, speak, models, delivery, takes), video (AI video generation with Runway, fal.ai and Higgsfield: models, prompts, first/last frames, jobs, cost), time (time & reference syntax), props (layer/clip/text/solid properties), effects (video effects + params), audio (audio effects, ducking, loudness), transitions (transition types), anim (animation presets, easing, keyframes), 3d (3D layers, cameras (depth of field, rigs), lights and shadows, materials, extrusion, auto-orient, parallax), text (titles, text animators, captions), shapes (shape layers & masks), templates (motion graphics templates), macros (autocut, captions, montage, reframe...), color (color grading), scopes (Lumetri scopes and grading by measurement), expr (expressions), render (export presets), analyze (analysis kinds), graphics (HTML/CSS/JS motion graphics), examples (complete example scripts), fonts (installed fonts)
+Topics: workflow (a complete edit from one request, step by step), direction (creative director: brief -> concept -> treatment -> build -> review; design and editing direction; rules that keep the work grounded in what was seen and done), features (every feature: when to use it, the command, how to verify it, when not to), style (pro editing + motion design rules (hook, pacing, sound, type, easing) as commands), recipes (complete scripts for Reels, YouTube, montage, promo, podcast, documentary, tutorial), platforms (Reels/TikTok/Shorts/YouTube/feed/ads specs and UI safe zones), sfx (sound design: whoosh, riser, hit, pop... placed on cuts, titles and beats), brand (brand kit: font + colors every title, caption and graphic uses), edit (every MoodCut Script command), tools (Premiere Pro / After Effects tools and panels as commands), masks (After Effects masks, Resolve windows and qualifiers, roto vertices, matte finesse, matte view, keying), tracking (mask, point, planar (perspective) and 3D camera tracking, the Warp Stabilizer), layers (After Effects layer stack: layer comps, order, switches (solo, shy, lock, guide, preserve transparency, fx), parenting, links (pick whip), expression controls), vfx (native effects people see in current videos (glitch hits, zoom/whip/spin transitions, neon/chrome/hologram type, film/VHS/CRT looks, synthwave, visualizers, shatter, dust...) in one line each, how each is built and how to combine effects, layers and comps without HTML), mograph (After Effects motion graphics: 3D type with extrusion, lights and shadows, camera rigs and depth of field, particles and generators, simulations, audio-reactive graphics, text range selectors, shape path operators, puppet pins), grade (DaVinci Resolve color page: nodes, primaries, wheels, curves, warper, qualifiers, windows, color management, groups, match), mix (buses, sends, automation, processors, repair, audio scopes, stems), voice (AI voice-over with ElevenLabs: library and cloned voices, clone, speak, models, delivery, takes), video (AI video generation with Runway, fal.ai and Higgsfield: models, prompts, first/last frames, jobs, cost), time (time & reference syntax), props (layer/clip/text/solid properties), effects (video effects + params), audio (audio effects, ducking, loudness), transitions (transition types), anim (animation presets, easing, keyframes), 3d (3D layers, cameras (depth of field, rigs), lights and shadows, materials, extrusion, auto-orient, parallax), text (titles, text animators, captions), shapes (shape layers & masks), templates (motion graphics templates), macros (autocut, captions, montage, reframe...), color (color grading), scopes (Lumetri scopes and grading by measurement), expr (expressions), render (export presets), analyze (analysis kinds), graphics (HTML/CSS/JS motion graphics), examples (complete example scripts), fonts (installed fonts)
 ```
 
 ## workflow: a complete edit from one request, step by step
@@ -100,6 +100,11 @@ Keyframes and easing: custom moves (`kf c2 scale 0:1 4:1.08@outCubic`); expressi
 3D and cameras: depth, parallax and push-ins on layered designs (`camera at=0 dur=8 move=pushin amount=200 layers=V2`; help 3d). Not: on a single flat video layer where a simple scale does the same.
 After Effects layers: in a layer comp (`comp new 'Motion' 1920x1080 30 layers`) every new layer stacks on top; reorder and switch layers as in the timeline (`layer t5 front`, `layer c2 preserve=1`, `layer list`), and drive properties from others or from one control (`link t5 rot to=c2.rot`, `fx t5 slider value=40`). Not: a layer comp for a plain cut; tracks are simpler for editing.
 3D lights and materials: depth that looks lit: a light setup (`light rig=studio`), layers in 3D with real depth and shadows (`set t5 3d=1 extrude=40 castShadows=on`), a camera that moves around them (`camera at=0 dur=8 move=orbit amount=20`, depth of field with dof=1 focus=). Verify with previews at the start, middle and end of the move. Not: lights on a flat edit (they only light 3D layers).
+Effects without HTML (help vfx): the effects current videos use, built natively in one line and editable value by value: hits on cuts and beats (`vfx glitch at=4.2`, `vfx zoom at=8`, `vfx whip at=12`), type treatments (`vfx neon text='OPEN'`, `vfx chrome t5`), looks (`vfx film`, `vfx vhs c3`), elements (`vfx retrogrid`, `vfx embers`, `vfx visualizer layer=c4`), layer moments (`vfx shatter t5 at=6`, `vfx disintegrate c2 at=3`). Help vfx also teaches the grammar (stack, blend modes, mattes, precomps, time, audio links, layer maps) to make new ones. Verify: preview t=<at> and n=8 across the build. Not: several looks on one piece or a hit on every cut; one look, a signature hit repeated on the moments that matter.
+Precomps and templates (help layers): group a build into its own comp (`precomp t5 name='Badge'`); on the precomp layer the reply names, collapse=1 keeps it sharp at any scale and lets its blend modes reach the layers below, and reverse=1, hold=1, fps=12 or kf remap retime it. Publish what changes from inside the comp (`comp expose s1 t5.text as=Title`) and set it on every copy (set <copy> Title='Hello'), so one precomp becomes a template. Verify: `comp tree`, comp props <comp>, a preview of each copy. Not: a precomp for a single layer with nothing to group.
+Audio-reactive motion: things that move with the music (`audiokeys c4 bands=3` makes a null whose sliders follow the bass, mids and treble; then link <layer> scale to=<null>.f4 mult=0.004 add=1), drawn sound (`fx c2 audiospectrum audio=c4 shape=circle paint=over`, `fx c2 audiowaveform audio=c4 paint=over`). Verify with previews on a drop and on a quiet bar. Not: on speech-led pieces where the music sits under dialogue.
+Layer maps and simulations: an effect shaped by another layer (`fx c1 displacemap map=c2`, `fx c1 gradientwipe map=t5`, `fx c2 carddance map=t5 z=400`; a hidden fractal or wave world layer makes the best maps), breaking and dissolving (`fx t5 shatter at=2`, `fx c2 scatterize amount=300`), liquid moves (`fx c2 liquify strokes='push 900,500 120,0 200'`, keyed by amount). Not: on faces and products that must stay true.
+Cleanup: remove an object inside a (tracked) mask (`fx c1 contentfill area=m1`), a wire or rig (`fx c1 wireremoval a=400,200 b=1400,300`), cut out a subject from sample strokes (`fx c1 rotobrush fg='960,500 980,700' bg='200,200 1700,200'`), refine a key's edge (`fx c2 refinematte`). Verify at full width on several frames. Not: large moving objects over busy backgrounds or hair against busy scenes; say plainly that those need AI tools MoodCut does not have.
 Motion graphics effects: particles, shines and generators for designed moments (`fx c2 particles rate=60 type=spark gravity=300`, `fx t5 lightsweep`, `fx c2 lightrays`), text animators with range selectors (`anim t5 rangeIn`, `anim t5 decode`), puppet pins for bends (`fx c2 puppet pins='.5,.2 .5,.8'`); help mograph. Not: generators over footage that should read as real; keep them to titles, transitions and backgrounds.
 
 FINISHING: MASKS, KEYS, TRACKING
@@ -356,6 +361,32 @@ stabilize c1 smooth=40 framing=autoscale
 add m3 V1 at=8 dur=6
 stabilize c2 result=nomotion
 color V1 natural
+
+## trend-promo: a fast promo built natively: zoom, whip and glitch hits on the cuts, chrome and glitch type, embers and one film look (help vfx)
+add m2[0-3] V1 at=0
+add m3[0-3] V1 at=3
+add m4[0-3] V1 at=6
+add m5[0-3] V1 at=9
+add m8 A2 at=0 dur=12
+vfx zoom at=3
+vfx whip at=6 dir=left
+vfx glitch at=9
+vfx flash at=9 amount=0.6
+vfx chrome text='NEW DROP' at=0.4 dur=2.4
+vfx glitchtext text='OUT NOW' at=9.2 dur=2.6
+vfx embers at=0 dur=12 amount=0.6
+vfx film
+sfx whoosh at=2.8
+sfx whoosh at=5.8
+sfx hit at=9
+
+## music-visualizer: a square visualizer: a spectrum ring and a waveform dancing to the music around a logo that pulses on the bass, over a flowing gradient (help vfx, mograph)
+comp new 'Visualizer' 1080x1080 30 layers dur=20
+add m8 A1 at=0 dur=20
+vfx meshgradient at=0 dur=20
+vfx bokeh at=0 dur=20 amount=0.5
+add m9 at=0 dur=20 scale=0.45 as=logo
+vfx visualizer layer=m8 logo=logo at=0 dur=20
 ```
 
 ## platforms: Reels/TikTok/Shorts/YouTube/feed/ads specs and UI safe zones
@@ -466,6 +497,11 @@ AFTER EFFECTS (help layers, 3d, mograph)
  comp new 'Motion' 1920x1080 30 layers (new layers stack on top)   layer list   layer <ids> up|down|front|back|to=N   layer <ids> solo=1 shy=1 lock=1 guide=1 preserve=1 effects=0
  light [type=spot|point|parallel|ambient] [shadows=1] | light rig=studio|dramatic|soft|sun   3D layers: 3d=1 extrude=60 castShadows=on autoOrient=camera; camera dof=1 focus= aperture=
  link <ids> <prop> to=l1.rot [mult= add=] (pick whip)   fx <id> slider|point|checkbox (expression controls)   fx <id> particles|lightsweep|lightning|puppet|sphere|pageturn ... (help effects)
+ comp list | comp tree | comp open <precomp> | comp dup|del|trim s2   precomp <ids> [full] | precomp <clip> leave   set <precomp> collapse=1 reverse=1 hold=1 fps=12
+ comp expose s2 t1.text as=Title (Essential Properties) -> set <precomp layer> Title='Hi'   audiokeys <music> bands=3 (Convert Audio to Keyframes)   fx <id> displacemap map=<layer> (layer maps)
+VFX (help vfx: current effects built from layers and effects, no HTML)
+ vfx list   vfx glitch|flash|zoom|whip|spin|leak|filmburn at=<cut>   vfx neon|chrome|glitchtext|hologram|firetext|liquid|scribble [text=|<text layer>]   vfx title3d text=
+ vfx film|vhs|crt|dreamy|cyberpunk|noir|comic|duotone|print [layers]   vfx shatter|disintegrate|ink|blurreveal <layer>   vfx meshgradient|retrogrid|embers|bokeh|hyperspace|visualizer layer=<music>|hud|orb
 MACROS (see help macros)
  autocut silence|scenes <clip>   captions <clip> [style=]   montage m1,m2 music=<m|clip> [beats=2]   beats <music>
  reframe 9:16 [mode=blur|fill|fit]   keep <media> 0-12.5,15-30   title <template> [params]
@@ -623,10 +659,109 @@ Links (pick whip): link <ids> <prop> to=<layer.prop | layer.fN | fN> [mult=] [ad
 Expression controls: fx <layer> slider | anglecontrol | checkbox | colorcontrol | point | dropdown options='Small,Big' | layercontrol: values to drive many properties from one place (help expr).
 Track mattes: matte <layer> <matteLayer> alpha|alphainv|luma|lumainv (the matte layer hides). Precompose: precomp <ids> name='Group'. Sequence Layers: stagger <ids> seq [overlap=0.5].
 Time: in and out points are the layer's start and end (trim, move, cut, speed, fit, time remap with kf remap). Layer styles are effects: shadow, innershadow, outerglow, innerglow, bevel, satin, stroke, fill, gradient.
-More: help 3d (cameras, lights, materials, extrusion), help mograph (motion graphics recipes), help effects (the full effect list), help tools (the rest of the Premiere / After Effects tools).
+COMPOSITIONS (After Effects comps; ids s1, s2 ...): comp new 'Badge' 1080x1080 30 [layers] [dur=] [bg=] makes and opens one | comp use s2 (or comp open <precomp layer>: Open Layer Source) | comp main s2 |
+ comp set s2 name= size= fps= dur= bg= shutter= work=2-8 layers=1 | comp list (sizes, lengths, where each is nested, its Essential Properties) | comp tree [s1] (the Flowchart: what nests in what) |
+ comp dup s2 [name=] (a copy with new layer ids) | comp del s2 | comp trim s2 [to=work|content] (Trim Comp to Work Area / to its layers).
+ Nest: add s2 [V3] at= (a comp is footage of another comp) | precomp <ids> [name=] (Pre-compose: Move all attributes; the precomp spans the layers) | precomp <ids> full (keeps the comp's whole length) |
+ precomp <clip> leave (Leave all attributes: the clip's transform, effects, masks and timing stay on the new precomp layer; the precomp is the source's size and length).
+ On a precomp layer: speed= remap (time remap: kf c9 remap 0:0 2:4) reverse=1 (Time-Reverse) hold=1 (Freeze Frame) fps=12 (Preserve Frame Rate: the precomp steps at 12 fps) fit=fit|fill|stretch|none,
+ collapse=1 (Collapse Transformations / Continuously Rasterize: the precomp's layers draw straight into this comp through the layer's transform: not cropped to the precomp's frame,
+ type and shapes sharp at any scale, and with no effects, masks or matte on the precomp layer their blend modes reach the layers below; a 3D precomp layer is still drawn as one plane).
+ Essential Properties (Essential Graphics / master properties: one precomp, many versions): comp expose s2 t1.text as=Title | comp expose s2 g1.s1.fill as=Accent | comp expose s2 t1.f2.color as=Glow |
+ comp expose s2 c3.opacity as=Photo; then every precomp layer of s2 sets its own: set c9 Title='Hello' Accent=#ff3366 | kf c9 Title 0:'One' 2:'Two' | comp props s2 lists them | comp unexpose s2 Title|all.
+ Make a template: build it in its own comp, expose what changes, then add s2 as many times as needed and set each copy (help vfx shows effects to build with).
+More: help 3d (cameras, lights, materials, extrusion), help mograph (motion graphics recipes), help vfx (current effects and how to combine them), help effects (the full effect list), help tools (the rest of the Premiere / After Effects tools).
 ```
 
-## mograph: After Effects motion graphics: 3D type with extrusion, lights and shadows, camera rigs and depth of field, particles and generators, text range selectors, shape path operators, puppet pins
+## vfx: native effects people see in current videos (glitch hits, zoom/whip/spin transitions, neon/chrome/hologram type, film/VHS/CRT looks, synthwave, visualizers, shatter, dust...) in one line each, how each is built and how to combine effects, layers and comps without HTML
+
+```text
+Native effects: build what current videos use from MoodCut's own layers, effects, precomps and keyframes, not HTML.
+Everything below renders in the engine at any size, stays editable value by value, and combines freely. HTML graphics (help graphics) are for
+what layers can't do (web layouts, charts from data, CSS typography systems, three.js scenes); try native first.
+
+HOW EFFECTS ARE BUILT (the grammar every look below follows):
+1 STACK: plate (footage / background) -> grade (look on the clip or an adjustment layer) -> texture (grain, leaks, dust in screen/add/overlay)
+  -> elements (type, shapes, particles) -> treatment of the elements (glow, shadow, sweep) -> finishing adjustment layer (vignette, bars) on top.
+  An adjustment layer applies its effects to everything below it on its time span: the way to treat a whole section at once (looks, hits, shakes).
+2 BLEND MODES carry light: screen / add for light, fire, leaks, particles and flares shot on black; multiply for shadows, paper and dirt;
+  overlay / softlight for texture and contrast; difference for graphic inversions. (fx unmult turns black to transparent without a blend mode.)
+3 MATTES carry shape: matte <layer> <matteLayer> luma|alpha shows a layer through another (type filled with video, ink and brush reveals,
+  shapes wiping in). Masks (help masks) cut or window: an adjustment layer with a mask only treats inside it (blur a face, a spotlight, glass).
+4 PRECOMPS carry structure: precomp <ids> groups a build so it moves, times and gets treated as one; collapse=1 keeps it sharp and lets its
+  blend modes reach the layers below; comp expose publishes text/colors so one precomp becomes a template (help layers).
+5 TIME carries energy: hits last 0.2-0.6 s and sit on the cut or the beat (beats <music> gives them); key amounts in held steps (@hold) for
+  digital chaos, eased (outExpo, inOutCubic) for organic moves; echo, posterizetime, timewarp and timedisplacement play with time itself.
+6 LINKS carry rhythm: audiokeys <music> bands=3 makes sliders that follow the bass, mids and treble; link <ids> <prop> to=<null>.fN mult= add=
+  drives scale, glow, opacity or any effect value from the sound (expr wiggle(f,a) for random life).
+7 LAYER MAPS: effects with map= / with= / from= read another layer where it sits in the frame (displacemap, gradientwipe, compoundblur,
+  glass, carddance, caustics, timedisplacement, blend, calculations, setmatte, colorlink, texturize, differencematte, matchgrain): a hidden
+  (off=1) fractal, gradient or wave world layer becomes the shape of a distortion, a wipe or a time slice.
+COMBINING: one look per piece, two or three signature moves repeated (the same hit on every drop), effects motivated by the music and the
+  story. Restraint reads expensive: amounts below the maximum, a hit shorter than you think, grain and halation subtle.
+PLACEMENT: builds go on a new track above what plays at that time; track=V1 (a free track) puts a background build lower.
+VERIFY: preview n=8 around each build (preview t=<at> for hits), then check before render.
+THE BUILDS (vfx <name> [targets] [at= dur= amount= color= color2= text= ...]; vfx list):
+[hit]
+ vfx glitch (aka glitchhit datamosh digitalglitch): digital glitch burst over everything below (cuts, beat drops). Made of: adjustment layer: glitch (slices) + rgbsplit + displacemap by=noise + scanlines, amounts keyed in held steps.
+ vfx flash color= (aka whiteflash flashhit): a flash frame on a cut or a beat. Made of: solid in add mode, opacity keyed 0 -> amount -> 0 (outCubic).
+[transition]
+ vfx zoom (aka zoomtransition zoompunch zoomin): zoom-in transition through a cut: the outgoing shot rushes in, the next settles out. Made of: adjustment layer: transform scale 100% -> 240% -> 100% (inCubic/outCubic) + zoomblur keyed with it; the cut lands at the peak.
+ vfx whip dir=left|right|up|down (aka whippan swish): whip-pan transition: the frame slides through with motion blur. Made of: adjustment layer: offset (wrap-around) keyed a full frame each side of the cut + dirblur keyed 0 -> long -> 0.
+ vfx spin (aka spintransition rotate): spin transition: the frame turns a full circle through the cut. Made of: adjustment layer: transform rot 0 -> 360 and scale 130% + zoomblur type=spin keyed.
+ vfx leak color= (aka lightleak leaktransition): warm light leak washing over a cut. Made of: black solid in screen mode with lightleak, opacity 0 -> 1 -> 0.
+ vfx filmburn (aka burn burntransition): film burn: orange flares sweep through a cut. Made of: black solid in screen mode: fractal noise (turbulent, fast) + colorama fire palette, opacity 0 -> 1 -> 0.
+ vfx ink <layers> (aka inkreveal liquidreveal organicreveal): the layer appears through spreading ink blots. Made of: a white solid with fractal noise + threshold keyed 1 -> 0 + soft blur, used as the layer's luma track matte.
+ vfx shatter <layers> pattern=glass|squares|bricks|triangles (aka explode breakglass): the layer breaks into shards that fly apart at at=. Made of: shatter effect on the layer (force at the center, gravity, spin) + a white flash at the break.
+ vfx disintegrate <layers> (aka thanos dust dissolveaway): the layer drifts away as dust from one side. Made of: scatterize keyed 0 -> far with a sweep, so grains leave from the leading side first.
+ vfx blurreveal <layers> (aka unblur focusin): the layer comes into focus (blur, scale and fade settle). Made of: anim blurIn + transform scale 108% -> 100% (outCubic).
+[text]
+ vfx neon [layers] text= color= flicker=1 (aka neontext neonsign): glowing neon tube type. Made of: text with fill (light tint) + outerglow (the color) + glow (wide bloom); flicker=1 adds anim flicker.
+ vfx chrome [layers] text= (aka chrometext metal liquidchrome): polished chrome type with a light sweep. Made of: gradient fill (white to steel) + bevel + environment reflection + lightsweep keyed across + drop shadow.
+ vfx glitchtext [layers] text= color= (aka textglitch decodeglitch): type that decodes from scrambled letters while glitching. Made of: anim decode + rgbsplit keyed in steps + displacemap noise.
+ vfx hologram [layers] text= color= (aka holo holographic): flickering blue hologram (type, logos, UI). Made of: fill (the color) + scanlines + rgbsplit + glow + grain, opacity expression flickers with noise.
+ vfx firetext [layers] text= (aka burningtext flames): burning type with flames licking up. Made of: the type in a warm fill with outerglow; a duplicate in add mode with turbulence, upward dirblur and red glow (the flames).
+ vfx liquid [layers] text= (aka liquidtext melt goo): type that wobbles like liquid / molten blobs. Made of: turbulence (slow evolution) + blobbylize (soft, lit).
+ vfx scribble [layers] text= color= (aka scribbletext doodletext marker): hand-drawn marker scribble filling the shape, drawn on. Made of: scribble effect paint=replace, end keyed 0 -> 100.
+ vfx title3d text= color= (aka 3dtitle extruded): extruded 3D title on a floor with studio lights, an orbiting camera and a light sweep. Made of: comp layers: floor solid (3d, rx=90), extruded text castShadows=on, light rig=studio, camera move=orbit, lightsweep keyed.
+[look]
+ vfx film [layers] bars=1 (aka filmlook cinematic kodak): cinematic film look: halation, filmic contrast, soft highlights, grain, vignette (bars=1 adds 2.39 bars). Made of: halation + filmcurve + softclip + noise + vignette (+ letterbox).
+ vfx vhs [layers] (aka vhslook tape retrotape): worn VHS tape: color bleed, wobble, scanlines, noise. Made of: rgbsplit + wave (slow, tiny) + blur + saturation + scanlines + noise.
+ vfx crt [layers] (aka crtmonitor oldtv): curved CRT monitor with scanlines and glow. Made of: bulge + scanlines + rgbsplit + glow + vignette.
+ vfx dreamy [layers] (aka dream soft bloomlook): soft dreamy bloom with a warm leak. Made of: glow (wide, low threshold) + exposure lift + saturation + lightleak.
+ vfx cyberpunk [layers] (aka neonlook synth): teal-magenta neon grade with bloom and fringing. Made of: duotone (deep purple to cyan, partial) + glow tinted magenta + rgbsplit + vignette.
+ vfx noir [layers] (aka blackwhite monochrome): hard black-and-white film noir. Made of: blackandwhite + S curves + vignette + grain.
+ vfx comic [layers] (aka cartoonlook halftonecomic): comic book: flat cel shading, ink lines, halftone dots. Made of: cartoon + halftone (partial).
+ vfx thermal [layers] (aka heatvision infrared): thermal camera false color. Made of: colorama palette=thermal.
+ vfx nightvision [layers] (aka nvg greenvision): green night-vision goggles. Made of: blackandwhite + tint black->green + noise + scanlines + vignette.
+ vfx xray [layers] (aka x-ray negativeglow): glowing X-ray negative. Made of: invert + blackandwhite + tint to icy blue + glow.
+ vfx duotone [layers] color= color2= (aka duo twotone): two-color poster grade (brand colors). Made of: duotone (color2 shadows, color highlights) + fine grain.
+ vfx print [layers] (aka risograph riso halftoneprint): risograph print: halftone, few colors, grain. Made of: halftone (color) + posterize + noise.
+ vfx kaleidoscope [layers] (aka kaleido trip mirrorworld): turning kaleidoscope with cycling hues. Made of: kaleido with angle keyed + hue shift keyed.
+ vfx shake (aka camerashake handheld earthquake): camera shake over everything below (amount scales it). Made of: adjustment layer: transform scale 106% with wiggle expressions on offset and rot.
+ vfx spotlight x= y= w= h= (aka focusspot vignettefocus): darkens everything outside an oval to point at something (x,y,w,h fractions). Made of: adjustment layer with an inverted, feathered ellipse mask: exposure down + desaturate.
+ vfx glasscard w= h= x= y= (aka glassmorphism frosted): frosted-glass card over the picture (glassmorphism). Made of: adjustment layer with a rounded rect mask: blur + exposure + saturation; a rect shape with a faint fill and hairline stroke + shadow.
+[element]
+ vfx meshgradient color= color2= (aka gradientbg fluidgradient aurora): slowly flowing mesh gradient background. Made of: solid: fractal noise (huge, smooth, slow) colored color2 -> color + heavy blur + fine grain.
+ vfx retrogrid color= (aka synthwave outrun vaporwave): synthwave sunset: gradient sky, glowing sun, neon grid floor scrolling toward you. Made of: gradient solid + ellipse shape with gradient and glow + a 3D solid (rx=80) with grid lines whose offset is keyed + glow.
+ vfx starfield (aka stars space): drifting starfield. Made of: black solid with starburst (slow).
+ vfx hyperspace (aka warpspeed lightspeed): jump to lightspeed: stars stretch into streaks. Made of: black solid with starburst (fast, streaked) + glow.
+ vfx embers color= (aka sparks fireflies): glowing embers rising over the picture. Made of: black solid in screen mode: particles (sparks rising from the bottom edge, warm colors) + glow.
+ vfx bokeh color= color2= (aka bokehlights lights): soft drifting bokeh lights. Made of: black solid in screen mode: particles (big soft discs, slow) + blur.
+ vfx snow (aka snowfall): snow falling over everything. Made of: adjustment layer with snowfall.
+ vfx rain (aka rainfall): rain streaks over everything. Made of: adjustment layer with rainfall.
+ vfx godrays [layers] x= y= (comp px) (aka lightrays volumetric): god rays streaming from a light through the bright parts. Made of: lightrays on the layer (or an adjustment layer) from x,y.
+ vfx orb color= size= (aka energyorb plasma portal): pulsing energy orb with rings. Made of: black solid in add mode: turbulent fractal noise inside a feathered ellipse mask + glow + radiowaves.
+ vfx lightning color= x= (aka bolt electricity strike): lightning strikes from the top with a flash. Made of: black solid in add mode with lightning + an exposure flash on an adjustment layer.
+ vfx visualizer layer=<audio> logo=<layer> color= color2= (aka audiovisualizer spectrumring musicviz): music visualizer: a spectrum ring and a waveform dancing to a sound; logo= pulses a layer on the bass. Made of: solid: audiospectrum (circle, paint=replace) + audiowaveform (line) + glow; logo= uses audiokeys bands=3 and links the logo's scale to the bass slider.
+ vfx hud color= (aka scifi interface targeting): sci-fi HUD: rings, pings and a fine grid. Made of: black solid in screen mode: radiowaves + circles + grid + glow.
+ vfx speedlines (aka animelines focuslines manga): anime speed lines rushing toward the center. Made of: white solid: fractal noise smeared by dirblur, threshold, polar coordinates to rays, unmult, cleared center (inverted ellipse mask), add mode.
+ vfx liquidbg color= color2= (aka blobs liquidbackground lavalamp): liquid lava-lamp blobs background. Made of: solid: fractal noise + blobbylize + tint (color2 to color).
+ vfx caustics [layers] color= (aka underwater water): the picture seen under moving water, with caustic light. Made of: caustics on the layer (or an adjustment layer).
+ vfx parallax <layers> (aka 2.5d dollyzoom pushin): slow 3D push-in on layered artwork (2.5D parallax). Made of: the layers become 3D (set 3d=1) and a camera pushes in (camera move=pushin).
+```
+
+## mograph: After Effects motion graphics: 3D type with extrusion, lights and shadows, camera rigs and depth of field, particles and generators, simulations, audio-reactive graphics, text range selectors, shape path operators, puppet pins
 
 ```text
 Motion graphics the After Effects way, all as script: every value can be keyframed (kf), eased (ease <ids> all easy) and linked (link / expr).
@@ -641,8 +776,21 @@ Motion graphics the After Effects way, all as script: every value can be keyfram
 6 DISTORT AND STYLIZE: puppet (pins='.5,.15 .5,.5 .5,.85', then kf <id>.fN d1 0:0,0 1:60,-40), sphere (globes: kf <id>.fN rotY 0:0 10:360), cylinder, pageturn (kf fold from a corner), warp (arc, flag, wave, fisheye ...), spherize, magnify, displacemap, tiler, flomotion;
  roughen (torn edges), cartoon, brushstrokes, glass, plastic, hextile, scatter, halftone; layer styles: shadow, innershadow, outerglow, innerglow, bevel, satin, stroke.
 7 TIMING: ease everything (ease <ids> all easy, or @outExpo on keys), stagger <ids> by=0.08, secondary motion by links (link t3 rot to=l1.rot mult=0.5), motion blur on fast moves (mblur=1, forcemblur for movement inside precomps), posterizetime for a stop-motion feel.
-8 VERIFY: preview n=12 to judge the moves, preview t=<moment> width=1280 for detail, check before rendering. Alpha deliveries: render preset=prores4444 or mov-alpha.
-Not available (say so plainly): imported 3D models (OBJ, GLB), Roto Brush AI, Content-Aware Fill, Liquify brushing, audio-spectrum generators; the closest routes are extruded type and shapes, masks with tracking, and HTML graphics (the graphic tool can run three.js).
+8 AUDIO-REACTIVE: audiokeys <music clip> bands=3 (Convert Audio to Keyframes: a null with sliders f1 both channels, f2 left, f3 right, f4 bass, f5 mids, f6 treble, 0-100) then link anything to it:
+ link t5 scale to=<null>.f4 mult=0.004 add=1 | link c6.f2 intensity to=<null>.f1 mult=0.02. Draw the sound: fx <solid> audiospectrum audio=<music> shape=line|circle bands=64 display=bars|lines|dots side=a|b|ab,
+ fx <solid> audiowaveform audio=<music> span=0.4 display=lines|bars|dots (the sound is measured the first time; vfx visualizer builds a full one).
+9 SIMULATIONS: shatter (pattern=glass, at= the break), carddance (a grid of cards driven by a gradient layer: map=), caustics, waveworld (a wave height map for displacemap/caustics map=), pixelpolly,
+ scatterize (dust disintegration), ballaction, drizzle, hair, mercury, bubbles/foam, particles. Distortions: liquify strokes='push x,y dx,dy r; twirl x,y deg r' (animate amount), meshwarp moves='1,1:20,-10',
+ bezierwarp, bendit, bender, blobbylize (liquid metal), griddler, ripplepulse, slant, smear, basic3d, environment (chrome reflections), vrconverter / vrrotate / vrplane (360 video).
+10 LAYER MAPS: effects read another layer where it sits (keep the map layer off=1 or below): displacemap map=, gradientwipe map= (Image Wipe), compoundblur map=, glass map=, carddance map=, caustics map=,
+ timedisplacement map=, blend with=, calculations with=, compoundarithmetic with=, setmatte from=, colorlink from=, texturize map=, differencematte plate=, matchgrain from=.
+11 CLEANUP: contentfill area=m1 method=edge|surface|object (remove an object inside a tracked mask), wireremoval a= b=, rotobrush fg='x,y ..' bg='x,y ..' (a color-model Roto Brush: link the points to tracked nulls),
+ refinematte (smooth, feather, choke, decontaminate), diffkey (color difference key), differencematte (clean plate).
+12 VERIFY: preview n=12 to judge the moves, preview t=<moment> width=1280 for detail, check before rendering. Alpha deliveries: render preset=prores4444 or mov-alpha.
+Ready-made combinations of all this (glitch hits, transitions, type treatments, looks, backgrounds): help vfx.
+Not available (say so plainly): imported 3D models (OBJ, GLB, C4D); Roto Brush and Content-Aware Fill here are not Adobe's AI (color-model segmentation and edge/patch fills: fine for clean
+ backgrounds and small objects, not for hair against busy scenes or large moving objects); 3D channel effects for multipass EXR renders. Closest routes: extruded type and shapes, masks with tracking,
+ and HTML graphics (the graphic tool can run three.js).
 Example (a 3D title):
 comp new 'Title' 1920x1080 30 layers
 solid #07080c
@@ -831,6 +979,10 @@ Nested comp:
  remap=-1 [num] Time remap keyframes -> nested comp seconds (-1 = off)
  vol=0 [num -96..24] Audio gain of the nested comp in dB
  mute=false [bool] (static) Mute nested audio
+ collapse=false [bool] (static) Collapse Transformations / Continuously Rasterize: the precomp's layers draw straight into this comp through the layer's transform (not cropped to the precomp's frame, type and shapes sharp at any scale, and with no effects, masks or matte on this layer their blend modes reach the layers below)
+ reverse=false [bool] (static) Time-Reverse Layer: the nested comp plays backwards (picture)
+ hold=false [bool] (static) Freeze Frame: holds the nested comp on its in-point frame
+ fps=0 [num 0..240] Preserve frame rate when nested: the precomp steps at this rate (0 = the comp's own rate, smooth)
 Camera (camera layers; also pos z rx ry rot):
  zoom=0 [num 0..100000] Focal length in px (0 = default: 0.926 x comp width, like a 50mm lens)
  poi=center [x,y] Point of interest the camera aims at (two-node camera)
@@ -868,7 +1020,7 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  bc (aka brightness contrast brightnesscontrast): Brightness & contrast. brightness=0 contrast=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
  exposure: Exposure, offset and gamma. stops=0 offset=0 gamma=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  levels: Input/output levels. inBlack=0 inWhite=1 gamma=1 outBlack=0 outWhite=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- curves: Tone curves from control points 'x,y x,y ...' (0..1). master='' r='' g='' b='' luma='' mask='' mix=1 parallel=false layer=false composite=normal node=''
+ curves (aka psarbitrarymap arbitrarymap): Tone curves from control points 'x,y x,y ...' (0..1). master='' r='' g='' b='' luma='' mask='' mix=1 parallel=false layer=false composite=normal node=''
  hue (aka huesat hsl): Hue / saturation / lightness. shift=0 sat=1 light=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
  saturation (aka sat): Saturation. amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  vibrance: Vibrance (protects saturated colors). amount=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
@@ -889,9 +1041,9 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  secondary (aka hslsecondary hsl2 qualifier selectivecolor): Lumetri HSL secondary: key a hue / saturation / luma range and correct only that range. hue=25 hueRange=30 satMin=0.1 lumMin=0.05 lumMax=0.95 soft=0.15 shift=0 sat=1 light=0 temp=0 tint=0 show=false invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
  huecurves (aka huesatcurves huevssat hslcurves): Lumetri hue/saturation curves. Each point 'x,y[,width]' adds a smooth bump: x = position 0..1 (hue or luma), y = change -1..1. hueSat='' hueHue='' hueLuma='' lumaSat='' satSat='' satLuma='' mask='' mix=1 parallel=false layer=false composite=normal node=''
  photofilter (aka filter warmingfilter coolingfilter): Photo filter: tint as with a colored lens filter. color=#ec8a00 density=0.25 preserve=true mask='' mix=1 parallel=false layer=false composite=normal node=''
- tritone: Map shadows, midtones and highlights to three colors. shadows=#0b0b1a midtones=#7f6a4f highlights=#fff6e5 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ tritone (aka cctoner toner): Map shadows, midtones and highlights to three colors. shadows=#0b0b1a midtones=#7f6a4f highlights=#fff6e5 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  autolevels (aka autocontrast autocolor autotone autocorrect): Auto levels: stretch every frame to the full range (perchannel=1 also removes color casts). amount=1 clip=0.005 perchannel=false mask='' mix=1 parallel=false layer=false composite=normal node=''
- softclip (aka highlightrolloff rolloff): Highlight roll-off: compresses highlights above the knee instead of clipping them. knee=0.75 strength=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ softclip (aka hdrcompression hdrhighlightcompression highlightrolloff rolloff): Highlight roll-off: compresses highlights above the knee instead of clipping them. knee=0.75 strength=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  filmcurve (aka scurve filmic): Film-style S-curve with a soft toe and shoulder. contrast=0.3 toe=0.1 shoulder=0.1 pivot=0.45 mask='' mix=1 parallel=false layer=false composite=normal node=''
  legalize (aka videolimiter broadcastsafe legal): Video limiter: keep levels inside the broadcast-legal range. min=0.063 max=0.922 mode=compress mask='' mix=1 parallel=false layer=false composite=normal node=''
  primaries (aka primary lgg primarybars primariesbars): Resolve primaries: lift / gamma / gain / offset as master (Y) and per-channel (R G B) values, contrast and pivot, saturation, hue, lum mix, temperature / tint, color boost, shadows / highlights and midtone detail. liftY=0 liftR=0 liftG=0 liftB=0 gammaY=0 gammaR=0 gammaG=0 gammaB=0 gainY=1 gainR=1 gainG=1 gainB=1 offsetY=0 offsetR=0 offsetG=0 offsetB=0 contrast=1 pivot=0.435 sat=50 hue=50 lumMix=100 temp=0 tint=0 boost=0 shadows=0 highlights=0 midDetail=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
@@ -899,7 +1051,7 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  hdrwheels (aka hdr hdrzones hdrpalette zones): Resolve HDR palette: exposure, saturation and tint per tonal zone (black, dark, shadow, light, highlight, specular), zones measured in stops from mid gray, plus global controls. blackExp=0 blackSat=1 blackTint=none darkExp=0 darkSat=1 darkTint=none shadowExp=0 shadowSat=1 shadowTint=none lightExp=0 lightSat=1 lightTint=none highlightExp=0 highlightSat=1 highlightTint=none specularExp=0 specularSat=1 specularTint=none exposure=0 sat=1 tint=none blackAt=-4 darkAt=-2 shadowAt=-1 lightAt=1 highlightAt=2 specularAt=3 falloff=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  colorwarper (aka warper huesatwarp colorwarp huesatmesh): Resolve color warper: move colors to new hues and saturations with pins, and lift or lower luma by color, smoothly carrying neighboring colors along. pins='' luma='' amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  colorslice (aka slice colorslices subtractive): Resolve color slice: hue, saturation and density (subtractive, film-like richness) per color vector: red, skin, yellow, green, cyan, blue, magenta. redHue=0 redSat=0 redDen=0 skinHue=0 skinSat=0 skinDen=0 yellowHue=0 yellowSat=0 yellowDen=0 greenHue=0 greenSat=0 greenDen=0 cyanHue=0 cyanSat=0 cyanDen=0 blueHue=0 blueSat=0 blueDen=0 magentaHue=0 magentaSat=0 magentaDen=0 density=0 sat=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
- cst (aka colorspacetransform colorspace csc): Color space transform: convert between camera log, scene linear, ACEScct, HDR and display encodings, with tone and gamut mapping (Resolve's CST). from=rec709 to=rec709 tonemap=simple gamut=compress exposure=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ cst (aka colorprofileconverter colorspacetransform colorspace csc): Color space transform: convert between camera log, scene linear, ACEScct, HDR and display encodings, with tone and gamut mapping (Resolve's CST). from=rec709 to=rec709 tonemap=simple gamut=compress exposure=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
  blackandwhite (aka bwmixer blackwhitemixer): Black & White with a gray mix per color (After Effects / Photoshop Black & White), optionally tinted. reds=40 yellows=60 greens=40 cyans=60 blues=20 magentas=80 tint=none mask='' mix=1 parallel=false layer=false composite=normal node=''
  colorbalance (aka colourbalance): Color Balance: push shadows, midtones and highlights toward red, green or blue. shadowR=0 shadowG=0 shadowB=0 midR=0 midG=0 midB=0 hiR=0 hiG=0 hiB=0 preserve=true mask='' mix=1 parallel=false layer=false composite=normal node=''
  colorama (aka gradientmap cyclecolors): Colorama: maps a channel through a cycling palette (thermal and psychedelic looks, gradient maps; animate phase to cycle). input=luma phase=0 cycles=1 palette=rainbow c1=#000000 c2=#ff6a00 c3=#ffffff amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
@@ -907,16 +1059,22 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  gammapedestalgain (aka gpg pedestal): Gamma / Pedestal / Gain per channel. rGamma=1 gGamma=1 bGamma=1 rPedestal=0 gPedestal=0 bPedestal=0 rGain=1 gGain=1 bGain=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  shadowhighlight (aka shadowshighlights shadowhighlights shadowsandhighlights): Shadow/Highlight: opens up dark areas and recovers bright ones by their local brightness (backlit subjects). shadows=35 highlights=0 radius=30 tonal=50 mask='' mix=1 parallel=false layer=false composite=normal node=''
  cineon (aka cineonconverter logtolin): Cineon converter: 10-bit log film scans to linear video (or back). mode=logtolin black=95 white=685 gamma=1.7 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ neutralizer (aka colorneutralizer ccneutralizer cccolorneutralizer): Color Neutralizer: removes color casts separately in the shadows, midtones and highlights. shadows=#000000 midtones=#808080 highlights=#ffffff amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ coloroffset (aka cccoloroffset channelcycle): Color Offset: cycles each channel by a phase (psychedelic color cycling; animate the phases). red=0 green=0 blue=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ kernel (aka cckernel convolve convolution convolutionkernel): Kernel: a 3x3 convolution (sharpen, emboss, edge and custom filters). matrix=0 scale=1 offset=0 gray=false mask='' mix=1 parallel=false layer=false composite=normal node=''
+ hlsbalance (aka colorbalancehls colourbalancehls): Color Balance (HLS): hue, lightness and saturation offsets. hue=0 lightness=0 saturation=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ colorlink (aka colourlink matchcolor): Color Link: tints the layer with the average (or brightest, darkest...) color of another layer, so it sits in that shot. from='' sample=average mode=color amount=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ colorstabilizer (aka colorstab brightnessstabilizer): Color Stabilizer: holds the brightness of a sample area at a set level (calms flicker and exposure drift). point=center size=40 level=0.5 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
 [stylize]
  halation (aka filmglow): Halation: a red-orange glow around bright highlights, as on film. threshold=0.75 radius=18 amount=0.5 color=#ff4a1a mask='' mix=1 parallel=false layer=false composite=normal node=''
- glow (aka bloom): Glow / bloom. radius=24 intensity=1 threshold=0.6 color=none mask='' mix=1 parallel=false layer=false composite=normal node=''
+ glow (aka vrglow bloom): Glow / bloom. radius=24 intensity=1 threshold=0.6 color=none mask='' mix=1 parallel=false layer=false composite=normal node=''
  shadow (aka dropshadow): Drop shadow. color=#000000 opacity=0.6 angle=135 distance=12 blur=16 mask='' mix=1 parallel=false layer=false composite=normal node=''
  stroke (aka outline border): Outline around the layer's alpha. color=#ffffff width=6 mask='' mix=1 parallel=false layer=false composite=normal node=''
  vignette: Darken the frame edges. amount=0.5 size=0.6 soft=0.5 color=#000000 mask='' mix=1 parallel=false layer=false composite=normal node=''
  noise (aka grain filmgrain): Film grain / noise. amount=0.12 mono=true animated=true size=1 soft=0 response=0 color=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  pixelate (aka mosaic): Pixelate. size=16 mask='' mix=1 parallel=false layer=false composite=normal node=''
- rgbsplit (aka chromatic chromaticaberration rgbshift): RGB channel split. amount=6 angle=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
- glitch (aka datamosh): Digital glitch (slice displacement + RGB split). amount=0.5 slices=14 speed=12 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ rgbsplit (aka vrchromaticaberrations chromatic chromaticaberration rgbshift): RGB channel split. amount=6 angle=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ glitch (aka vrdigitalglitch vrglitch datamosh): Digital glitch (slice displacement + RGB split). amount=0.5 slices=14 speed=12 mask='' mix=1 parallel=false layer=false composite=normal node=''
  scanlines (aka crt): CRT scanlines. spacing=4 opacity=0.3 mask='' mix=1 parallel=false layer=false composite=normal node=''
  letterbox (aka cinemabars bars): Cinematic bars. ratio=2.39 color=#000000 mask='' mix=1 parallel=false layer=false composite=normal node=''
  findedges (aka edges sobel edgedetect): Find edges (line-drawing look). invert=true strength=1 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
@@ -930,36 +1088,44 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  brushstrokes (aka painterly paintstrokes oilpaint): Brush Strokes: a painted look made of short strokes. length=12 size=6 angle=45 random=0.5 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  roughen (aka roughenedges torn): Roughen Edges: eaten, torn, spiky or rusty edges on the layer's alpha (text, logos). type=roughen border=8 sharpness=1 scale=40 complexity=3 evolution=0 color=#5a2d0c mask='' mix=1 parallel=false layer=false composite=normal node=''
  scatter: Scatter: pixels jumped around randomly (sandy, dissolving looks). amount=10 grain=both animated=true mask='' mix=1 parallel=false layer=false composite=normal node=''
- glass (aka ccglass glassbump): Glass: a bumpy glass surface from the layer's own brightness, with refraction and light. height=1 soft=6 displace=10 angle=-45 light=0.6 specular=0.4 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ glass (aka ccglass glassbump): Glass: a bumpy glass surface from the layer's own brightness, with refraction and light. map='' height=1 soft=6 displace=10 angle=-45 light=0.6 specular=0.4 mask='' mix=1 parallel=false layer=false composite=normal node=''
  plastic (aka ccplastic): Plastic: shiny embossed lighting from the layer's own brightness. height=1.5 soft=4 displace=0 angle=-45 light=0.8 specular=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  hextile (aka cchextile hexagons hexmosaic): Hex Tile: a hexagonal mosaic. size=24 rotation=0 border=0 borderColor=#000000 mask='' mix=1 parallel=false layer=false composite=normal node=''
  thresholdrgb (aka ccthresholdrgb): Threshold RGB: a separate threshold per channel. red=0.5 green=0.5 blue=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
  innerglow (aka innerglowstyle): Inner Glow (layer style): a glow along the inside of the layer's edges. color=#ffd27a size=16 opacity=0.75 source=edge mask='' mix=1 parallel=false layer=false composite=normal node=''
  satin (aka satinstyle): Satin (layer style): silky inner shading from offset copies of the layer's shape. color=#000000 opacity=0.5 angle=19 distance=11 size=14 invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
+ burnfilm (aka ccburnfilm filmburn burn): Burn Film: the layer burns away in glowing holes (animate burn 0 -> 100). burn=0 center=center scale=220 edge=0.06 color=#ff7a18 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ coloremboss (aka colouremboss embosscolor): Color Emboss: emboss that keeps the layer's colors. angle=45 relief=2 contrast=1.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ smoothie (aka ccmrsmoothie mrsmoothie colorsmear): Mr. Smoothie: remaps the layer's colors from the colors along a line through it (liquid psychedelic looks). by=luma from=0.1,0.5 to=0.9,0.5 phase=0 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ repetile (aka ccrepetile expandtile): RepeTile: grows the layer by repeating it out from its edges. left=0 right=0 up=0 down=0 tiling=repeat mask='' mix=1 parallel=false layer=false composite=normal node=''
+ texturize (aka texturizefx texture): Texturize: presses another layer's texture into this one as relief (paper, canvas, concrete). map='' angle=135 contrast=1 placement=stretch mask='' mix=1 parallel=false layer=false composite=normal node=''
 [blur]
- blur (aka gaussian gaussianblur boxblur fastblur): Gaussian blur. radius=10 dir=both mask='' mix=1 parallel=false layer=false composite=normal node=''
+ blur (aka vrblur gaussian gaussianblur boxblur fastblur): Gaussian blur. radius=10 dir=both mask='' mix=1 parallel=false layer=false composite=normal node=''
  dirblur (aka motionblurfx directionalblur): Directional (motion) blur. angle=0 length=30 mask='' mix=1 parallel=false layer=false composite=normal node=''
  zoomblur (aka radialblur spinblur): Radial blur: zoom (streaks from a center) or spin (rotational). amount=0.15 cx=0.5 cy=0.5 type=zoom mask='' mix=1 parallel=false layer=false composite=normal node=''
  tiltshift (aka miniature): Tilt-shift: a sharp band with blur above and below (miniature look). center=0.55 width=0.12 soft=0.25 radius=18 angle=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
  smooth (aka surfaceblur skinsmooth beauty bilateral smartblur): Edge-preserving blur (skin smoothing, clean surfaces). radius=6 threshold=0.08 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  lensblur (aka bokeh defocus camerablur cameralensblur): Camera lens blur with blooming bokeh highlights. radius=12 bright=1.5 threshold=0.75 mask='' mix=1 parallel=false layer=false composite=normal node=''
- sharpen (aka unsharp): Unsharp mask sharpening. amount=1 radius=1.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ sharpen (aka vrsharpen unsharp): Unsharp mask sharpening. amount=1 radius=1.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
  channelblur: Channel Blur: blurs red, green, blue and alpha by different amounts. red=0 green=0 blue=0 alpha=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
- compoundblur (aka variableblur): Compound Blur: blur that grows with the layer's own brightness (or inverted). max=20 invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
+ compoundblur (aka variableblur): Compound Blur: blur that grows with the layer's own brightness (or inverted). map='' max=20 invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
  vectorblur (aka ccvectorblur): Vector Blur: streaks along the layer's own contours (brushed, flowing looks). amount=10 angle=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
  crossblur (aka cccrossblur): Cross Blur: separate horizontal and vertical blur. radiusX=20 radiusY=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ radialfastblur (aka ccradialfastblur fastradialblur): Radial Fast Blur: streaks from a center (bright streaks for light bursts, dark for shadows). center=center amount=50 zoom=standard mask='' mix=1 parallel=false layer=false composite=normal node=''
+ reduceflicker (aka reduceinterlaceflicker interlaceflicker): Reduce Interlace Flicker: a soft vertical blur that calms thin horizontal lines. softness=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ deblur (aka camerashakedeblur shakedeblur motiondeblur): Camera-Shake Deblur (directional): sharpens along the direction a shaky camera smeared the frame. amount=1 radius=4 angle=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
 [generate]
  gradient (aka ramp gradientramp): Gradient overlay (blends over layer content). c1=#000000 c2=#ffffff type=linear angle=90 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  lightleak (aka leak): Animated warm light leaks (screen blend). color=#ff7a18 amount=0.6 speed=0.25 mask='' mix=1 parallel=false layer=false composite=normal node=''
- fourcolor (aka 4color fourcolorgradient): Four-color corner gradient over the layer (apply to a solid for a background). tl=#ff3b6b tr=#ffb020 bl=#3b5bff br=#20d0a0 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ fourcolor (aka vrcolorgradients 4color fourcolorgradient): Four-color corner gradient over the layer (apply to a solid for a background). tl=#ff3b6b tr=#ffb020 bl=#3b5bff br=#20d0a0 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  checker (aka checkerboard): Checkerboard pattern over the layer. size=64 c1=#ffffff c2=#000000 offset=0,0 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  grid (aka gridlines): Grid lines over the layer. spacing=80 width=2 color=#ffffff80 offset=0,0 mask='' mix=1 parallel=false layer=false composite=normal node=''
- fractal (aka fractalnoise clouds noisetexture): Fractal noise texture over the layer (smoke, clouds, animated backgrounds; apply to a solid). scale=240 complexity=5 contrast=1 brightness=0 speed=0.3 type=smooth c1=#000000 c2=#ffffff offset=0,0 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ fractal (aka turbulentnoise vrfractalnoise fractalnoise clouds noisetexture): Fractal noise texture over the layer (smoke, clouds, animated backgrounds; apply to a solid). scale=240 complexity=5 contrast=1 brightness=0 speed=0.3 type=smooth c1=#000000 c2=#ffffff offset=0,0 amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  lensflare (aka flare): Lens flare, screen-blended over the layer (use on footage or an adjustment layer). pos=0,0 brightness=1 color=#ffd7a0 rays=10 streak=0.6 ghosts=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
  particles (aka particleworld ccparticleworld particlesystems ccparticlesystems particlesystemsii particleplayground emitter): Particles (CC Particle World / Particle Systems II): an emitter shooting particles with gravity, drag, wind, size, color and opacity over life; exact on every frame. rate=40 life=1.5 pos=center radiusX=0 radiusY=0 velocity=320 velRandom=0.5 direction=0 spread=360 gravity=250 resistance=0 wind=0,0 type=faded size=14 endSize=4 sizeRandom=0.4 color=#ffffff endColor=#ff7a18 opacity=1 fadeIn=0.1 fadeOut=0.5 spin=0 streak=0.04 seed=1 paint=over mask='' mix=1 parallel=false layer=false composite=normal node=''
  rainfall (aka ccrainfall rain): Rainfall: falling rain streaks over the layer. amount=400 speed=2400 angle=12 length=50 width=1.5 opacity=0.35 color=#dfe8f0 depth=0.6 seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  snowfall (aka ccsnowfall snow): Snowfall: drifting snow over the layer. amount=300 speed=90 size=6 wiggle=30 wind=10 opacity=0.9 color=#ffffff depth=0.7 seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
- bubbles (aka ccbubbles): Bubbles: rising, wobbling bubbles over the layer. amount=60 speed=120 size=24 wobble=20 opacity=0.8 color=#cfefff seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ bubbles (aka foam ccfoam ccbubbles): Bubbles: rising, wobbling bubbles over the layer. amount=60 speed=120 size=24 wobble=20 opacity=0.8 color=#cfefff seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  starburst (aka ccstarburst starfield warpspeed hyperspace): Star Burst: a field of stars flying toward the camera (hyperspace, space flights). amount=400 speed=0.6 size=3 streak=0.5 center=center color=#ffffff seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  lightning (aka advancedlightning bolt electricity): Lightning: a branching electric bolt between two points that strikes again and again. from=960,80 to=960,1000 branches=0.35 detail=6 chaos=0.25 width=3 glow=18 color=#5aa9ff core=#ffffff rate=12 flicker=0.3 seed=1 paint=add mask='' mix=1 parallel=false layer=false composite=normal node=''
  beam (aka laser laserbeam): Beam: a glowing laser shot from one point to another (animate time 0 -> 1). from=200,540 to=1720,540 time=1 length=0.4 width=8 endWidth=8 soft=0.5 color=#ff3b6b core=#ffffff glow=20 mask='' mix=1 parallel=false layer=false composite=normal node=''
@@ -972,6 +1138,16 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  vegas (aka ccvegas marchingants): Vegas: dashes of light running along the layer's masks (animate rotation). path='' segments=8 length=0.5 rotation=0 width=4 color=#ffffff glow=0 paint=over mask='' mix=1 parallel=false layer=false composite=normal node=''
  timecode (aka timecodefx burnin): Timecode: timecode or frame numbers burned into the layer (review copies). format=timecode pos=960,1000 size=48 color=#ffffff bg=#000000aa offset=0 source=comp mask='' mix=1 parallel=false layer=false composite=normal node=''
  numbers (aka numbersfx): Numbers: a number drawn on the layer (key value to count), with decimals, separators, prefix and suffix. value=0 decimals=0 prefix='' suffix='' separators=true pos=center size=96 color=#ffffff font=Inter mask='' mix=1 parallel=false layer=false composite=normal node=''
+ audiospectrum (aka spectrum spectrumfx visualizer equalizer audiobars): Audio Spectrum: bars, lines or dots that dance with a layer's sound (along a line or a circle). audio='' shape=line start=360,760 end=1560,760 center=center radius=260 bands=48 startFreq=30 endFreq=8000 height=300 avg=0.09 thickness=10 soft=0 color=#ffffff color2=#3fd0ff display=bars side=a paint=replace mask='' mix=1 parallel=false layer=false composite=normal node=''
+ audiowaveform (aka waveform oscilloscope audiowave waveformfx): Audio Waveform: a layer's sound drawn as a moving waveform (oscilloscope lines, podcast waves). audio='' shape=line start=360,540 end=1560,540 center=center radius=260 samples=200 span=0.4 height=200 thickness=4 color=#ffffff display=lines paint=replace mask='' mix=1 parallel=false layer=false composite=normal node=''
+ gluegun (aka ccgluegun gelstroke): Glue Gun: a glossy gel stroke drawn from start to end (animate length). start=400,540 end=1520,540 length=100 size=40 wiggle=20 color=#7fd4ff reflection=0.8 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ threads (aka ccthreads weave fabric): Threads: a woven fabric of threads colored by the layer. width=24 overlaps=2 angle=0 coverage=0.9 shadow=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ ellipse (aka ellipsefx ovalfx): Ellipse: an ellipse ring with soft inside and outside edges. center=center width=600 height=400 thickness=20 softIn=2 softOut=2 color=#ffffff color2=#ffffff paint=over mask='' mix=1 parallel=false layer=false composite=normal node=''
+ eyedropperfill (aka eyedropper samplefill pickfill): Eyedropper Fill: fills the layer with a color sampled from it (average, brightest ...). point=center radius=20 sample=average amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ mandelbrot (aka fractalset julia juliaset fractalfx): Fractal: Mandelbrot and Julia sets (infinite zooms, psychedelic backgrounds). set=mandelbrot center=-0.745,0.11 zoom=1 c=-0.8,0.156 iterations=160 cycle=1 offset=0 color=#0a0f2c color2=#ffb000 paint=replace mask='' mix=1 parallel=false layer=false composite=normal node=''
+ paintbucket (aka bucket floodfill fillbucket): Paint Bucket: floods a color into the area around a point (coloring line art, filling shapes). point=center tolerance=10 color=#ff3b30 feather=1 by=rgb paint=over mask='' mix=1 parallel=false layer=false composite=normal node=''
+ scribble (aka scribblefx scribblefill doodle): Scribble: fills the layer's shape with hand-drawn zigzag strokes that jitter (doodle titles, marker fills). angle=45 width=6 spacing=12 wiggle=3 speed=4 start=0 end=100 color=#ffffff paint=replace mask='' mix=1 parallel=false layer=false composite=normal node=''
+ brushwriteon (aka paintwriteon brushstroke): Write-on: paints a stroke along the path the (keyframed) brush position takes over time. brush=center size=16 hardness=0.8 color=#ffffff life=0 paint=replace mask='' mix=1 parallel=false layer=false composite=normal node=''
 [distort]
  wave (aka wavewarp): Wave warp. amp=12 length=120 speed=1 dir=h mask='' mix=1 parallel=false layer=false composite=normal node=''
  twirl (aka swirl): Twirl around a center. angle=90 radius=0.4 cx=0.5 cy=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
@@ -999,9 +1175,21 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  tiler (aka cctiler): Tiler: scales the layer down and repeats it to fill its box. scale=50 center=0.5,0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
  flomotion (aka ccflomotion): Flo Motion: pinches or pushes the picture around two knots. knot1=0.3,0.5 amount1=0.5 knot2=0.7,0.5 amount2=-0.5 size=0.35 mask='' mix=1 parallel=false layer=false composite=normal node=''
  puppet (aka puppetpin pinwarp puppettool): Puppet pins: pin points of the layer, then move them (keyframe d1..d8) to bend it like a puppet; the rest follows rigidly. pins=.5,.15 d1=0,0 d2=0,0 d3=0,0 d4=0,0 d5=0,0 d6=0,0 d7=0,0 d8=0,0 mode=rigid mask='' mix=1 parallel=false layer=false composite=normal node=''
- displacemap (aka displacementmap displacement): Displacement: shifts pixels by the layer's own brightness or channel, or by fractal noise (heat haze, glass, glitches). by=luma h=20 v=20 scale=120 speed=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ displacemap (aka displacementmap displacement): Displacement: shifts pixels by the layer's own brightness or channel, or by fractal noise (heat haze, glass, glitches). map='' by=luma h=20 v=20 scale=120 speed=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ bezierwarp (aka bezier bezierwarpfx): Bezier Warp: bends the layer's edges along four curves (12 points, fractions of the layer: corner, tangent, tangent ... clockwise from top left). points=0,0 bend=0,0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ meshwarp (aka mesh gridwarp): Mesh Warp: a grid over the layer whose points you move (smooth bending of faces and objects). rows=4 cols=4 moves='' amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ bendit (aka ccbendit bend): Bend It: bends the layer between two points like a flexible strip. bend=30 start=0.5,0 end=0.5,1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ bender (aka ccbender): Bender: bends the layer from a base toward its top, with styles. amount=30 top=0.5,0 base=0.5,1 style=bend mask='' mix=1 parallel=false layer=false composite=normal node=''
+ blobbylize (aka ccblobbylize blobs liquidmetal): Blobbylize: turns the layer into lit liquid blobs (chrome, slime, molten metal). softness=12 cutAway=0.3 light=1 angle=-45 refraction=8 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ griddler (aka ccgriddler): Griddler: cuts the layer into tiles that each scale and turn. scaleX=100 scaleY=100 size=60 rotation=0 cut=true mask='' mix=1 parallel=false layer=false composite=normal node=''
+ ripplepulse (aka ccripplepulse pulsering): Ripple Pulse: one ripple ring travels out from a center (keyframe level for each pulse). center=center level=0 amplitude=20 width=60 reach=1200 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ slant (aka ccslant italicize): Slant: slants the layer from a floor line (italic, motion, lean). slant=15 floor=1 stretch=false mask='' mix=1 parallel=false layer=false composite=normal node=''
+ smear (aka ccsmear smearfx pull): Smear: pulls the image from one point toward another (stretchy, gooey moves). from=860,540 to=1060,540 reach=100 radius=150 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ liquify (aka liquifyfx pushwarp forwardwarp): Liquify: brush-like distortions as a list of strokes: push, twirl, pucker, bloat, turbulence, shift, reflect (animate amount). strokes='' amount=100 evolution=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ rollingshutter (aka rollingshutterrepair rsrepair jello): Rolling Shutter Repair (manual): unskews a fast pan or tilt by the camera's speed and the sensor's scan time. speedX=0 speedY=0 scan=0.025 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ upscale (aka detailupscale detailpreservingupscale superres): Detail-preserving Upscale: zooms the layer about its center with sharp, clean resampling. scale=150 detail=0.5 noise=0.2 mask='' mix=1 parallel=false layer=false composite=normal node=''
 [keying]
- chromakey (aka greenscreen keylight key): Remove a key color (green screen). color=#00ff00 similarity=0.35 smooth=0.12 spill=0.6 auto=false clipBlack=0 clipWhite=1 edge=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ chromakey (aka colorkey greenscreen keylight key): Remove a key color (green screen). color=#00ff00 similarity=0.35 smooth=0.12 spill=0.6 auto=false clipBlack=0 clipWhite=1 edge=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
  lightwrap: Light wrap: the background's light bleeding onto a keyed subject's edge (pick color from the background). color=#ffffff width=12 amount=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
  matteclean (aka despeckle cleanmatte): Clean a key: remove specks and fill pinholes in the alpha. size=2 soft=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
  lumakey: Key out dark (or bright) areas. threshold=0.1 smooth=0.1 invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
@@ -1010,25 +1198,37 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  colorrange (aka colorrangekey): Color Range key: removes colors near a key color (uneven or multicolored screens). color=#00ff00 space=lab range=0.15 soft=0.08 mask='' mix=1 parallel=false layer=false composite=normal node=''
  extract (aka extractkey luminancekey): Extract: keeps the pixels inside a brightness (or channel) range, with soft edges. channel=luma black=0 white=1 softBlack=0 softWhite=0 invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
  linearkey (aka linearcolorkey): Linear Color Key: removes (or keeps only) a color by RGB, hue or chroma distance. color=#00ff00 match=rgb tolerance=0.1 soft=0.1 mode=key mask='' mix=1 parallel=false layer=false composite=normal node=''
+ diffkey (aka colordifferencekey colordiffkey colourdifferencekey): Color Difference Key: a key by how much the key color channel stands above the others (blue/green screens with fine hair). color=#00b140 black=0.05 white=0.45 gamma=1 view=final mask='' mix=1 parallel=false layer=false composite=normal node=''
+ differencematte (aka diffmatte cleanplate differencekey): Difference Matte: keys out what matches a clean plate layer (the same shot without the subject). plate='' tolerance=0.1 soft=0.1 blur=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ wireremoval (aka ccsimplewireremoval wireremove rigremoval): Simple Wire Removal: paints out a thin line (a wire, a rig, a crack) between two points. a=400,200 b=1400,300 thickness=6 slope=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ refinematte (aka refinesoftmatte refinehardmatte refineedge matterefine): Refine Matte: smooths, feathers, chokes and contrasts the layer's edge and removes the old background's color from it. smooth=1 feather=1 choke=0 contrast=0 decontaminate=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ rotobrush (aka roto rotobrushfx segment subjectmatte): Roto Brush (color-model): separates a subject from its background by sample strokes; best where the colors differ (link the points to tracked nulls to follow motion). fg='' bg='' radius=12 spatial=0.3 smooth=2 feather=1 shift=0 view=final mask='' mix=1 parallel=false layer=false composite=normal node=''
 [transition]
  linearwipe: Linear wipe: hides the layer along a line (animate completion 0->100). completion=0 angle=90 feather=0
  radialwipe (aka clockwipefx): Radial wipe: clock-hand reveal around a center. completion=0 start=0 cx=0.5 cy=0.5 dir=cw feather=0
  iriswipe (aka circlewipe): Iris wipe: a circle closes onto the center (invert opens from the center). completion=0 cx=0.5 cy=0.5 feather=0 invert=false
  blockdissolve (aka dissolveblocks): Block dissolve: the layer disappears in random blocks. completion=0 size=16 soft=0
  venetianblinds (aka blindsfx stripes): Venetian blinds wipe. completion=0 angle=0 width=40 feather=0
- gradientwipe (aka lumawipefx): Gradient wipe: dark areas disappear first (by the layer's own luminance). completion=0 soft=0.1 invert=false
+ gradientwipe (aka imagewipe ccimagewipe lumawipefx): Gradient wipe: dark areas disappear first (by the layer's own luminance). map='' completion=0 soft=0.1 invert=false
  cardwipe (aka cardflip): Card Wipe: the layer flips away card by card. completion=0 rows=6 cols=10 axis=y order=left spread=0.6
  gridwipe (aka ccgridwipe): Grid Wipe: squares shrink away across the layer. completion=0 size=60 angle=45
  jaws (aka ccjaws): Jaws: a jagged, toothed edge wipe. completion=0 angle=0 teeth=60 height=40
  lightwipe (aka cclightwipe): Light Wipe: an iris that closes on a glowing edge. completion=0 center=center intensity=1 color=#ffffff shape=round
  linesweep (aka cclinesweep stripeswipe): Line Sweep: staggered stripes wipe the layer away. completion=0 angle=45 thickness=30 slant=0.5
  blockload (aka ccblockload): Block Load: the layer appears in ever finer blocks (animate completion 0 -> 100). completion=100 blocks=8
+ glasswipe (aka ccglasswipe): Glass Wipe: a refracting glassy edge dissolves the layer (by its own brightness). completion=0 soft=0.15 displace=40
+ radialscalewipe (aka ccradialscalewipe bulgewipe): Radial Scale Wipe: a circle opens with a magnifying lens rim. completion=0 center=center reverse=false
+ scalewipe (aka ccscalewipe stretchwipe): Scale Wipe: the layer stretches out of view from one edge. completion=0 center=center direction=90
+ twister (aka cctwister twistwipe): Twister: the layer twists like a ribbon and turns away. completion=0 center=center axis=0 backside=#000000 shading=true
+ warpomatic (aka ccwarpomatic warpwipe): WarpoMatic: the layer warps through noise and dissolves away. completion=0 warp=60 smoothness=120 soft=0.1
 [time]
  posterizetime (aka framerate choppy stutter lowfps): Posterize time: the layer updates at a lower frame rate (stop-motion look). fps=12
  echo (aka trails timeecho ghosting): Echo: trails of the layer's earlier frames. time=0.05 count=4 decay=0.6 mode=behind
  forcemblur (aka ccforcemotionblur forcemotionblur pixelmotionblur): Force Motion Blur: averages the layer over the shutter (motion blur for movement inside precomps and footage). samples=8 shutter=180
  widetime (aka ccwidetime): Wide Time: blends the frames before and after (dreamy smears). forward=3 backward=3
  timedifference (aka timediff framedifference): Time Difference: the difference between the layer now and at another time (motion outlines). offset=-0.033 contrast=1 absolute=true
+ timewarp (aka timewarpfx retime): Timewarp: plays the layer at another speed, blending frames (slow motion inside precomps and effects stacks). speed=50 method=blend
+ timedisplacement (aka timedisplace timeslice): Time Displacement: every pixel from another moment, picked by a map's brightness (slit-scan, melting time). map='' max=0.5 levels=6
 [channel]
  setchannels (aka setchannel shiftchannels shiftchannel channelshift): Set / Shift Channels: takes each output channel from any input channel. red=red green=green blue=blue alpha=alpha mask='' mix=1 parallel=false layer=false composite=normal node=''
  minimax (aka minmax dilate): Minimax: spreads the brightest (max) or darkest (min) value over a radius, per channel. op=max radius=2 channel=rgba mask='' mix=1 parallel=false layer=false composite=normal node=''
@@ -1036,19 +1236,31 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  unmult (aka removeblack unmultiply knockoutblack): Unmult: black becomes transparent and bright stays (flares, fire, light leaks and particles shot on black), without changing the blend mode. amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  removecolormatting (aka unpremultiply dematte): Remove Color Matting: undoes a background color premultiplied into semi-transparent edges. color=#000000 mask='' mix=1 parallel=false layer=false composite=normal node=''
  solidcomposite (aka solidbg): Solid Composite: the layer over a solid color. color=#000000 opacity=1 source=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ blend (aka blendfx blendlayers): Blend: mixes another layer into this one (crossfade, color only, tint only, darken, lighten). with='' mode=crossfade amount=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ calculations (aka calc calculationsfx): Calculations: combines a channel of this layer with a channel of another layer by a blend mode. with='' input=rgba second=rgba mode=multiply opacity=1 invert=false invertSecond=false preserve=true mask='' mix=1 parallel=false layer=false composite=normal node=''
+ channelcombiner (aka channelcombine combiner): Channel Combiner: converts between RGB, HLS and YUV, or puts one channel into all. from=lightness to=all invert=false mask='' mix=1 parallel=false layer=false composite=normal node=''
+ compoundarithmetic (aka comparith compoundmath): Compound Arithmetic: combines this layer with another layer pixel by pixel (add, difference, and, xor ...). with='' op=add channels=rgb amount=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ setmatte (aka setmattefx mattefrom): Set Matte: takes this layer's transparency from a channel of another layer (or itself). from='' channel=luma invert=false premultiply=true mask='' mix=1 parallel=false layer=false composite=normal node=''
+ cccomposite (aka composite originalover): CC Composite: puts the layer as it was before its effects back over the result (by a blend mode). opacity=1 mode=normal rgbOnly=false mask='' mix=1 parallel=false layer=false composite=normal node=''
 [noise]
  median (aka medianfilter): Median: each pixel becomes the median of its neighbors (removes specks; a watercolor look at large radii). radius=2 mask='' mix=1 parallel=false layer=false composite=normal node=''
  dust (aka dustscratches dustandscratches despot): Dust & Scratches: removes small specks that differ from their surroundings more than the threshold. radius=2 threshold=0.1 mask='' mix=1 parallel=false layer=false composite=normal node=''
  noisealpha: Noise Alpha: random transparency noise (dissolving, dusty edges). amount=0.5 size=1 animated=true mask='' mix=1 parallel=false layer=false composite=normal node=''
  noisehls (aka noisehlsauto): Noise HLS: random noise in hue, lightness and saturation. hue=0 lightness=10 saturation=0 size=1 animated=true mask='' mix=1 parallel=false layer=false composite=normal node=''
- removegrain (aka degrain reducegrain): Remove Grain: edge-preserving noise reduction on the picture. strength=0.5 radius=2.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ removegrain (aka vrdenoise degrain reducegrain): Remove Grain: edge-preserving noise reduction on the picture. strength=0.5 radius=2.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ matchgrain (aka grainmatch): Match Grain: adds grain as strong as another layer's (so inserts match the plate). from='' intensity=1 size=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
 [perspective]
  anaglyph (aka 3dglasses stereo3d): 3D Glasses: a red/cyan anaglyph of the layer offset left and right. offset=8 mode=redcyan mask='' mix=1 parallel=false layer=false composite=normal node=''
  radialshadow: Radial Shadow: a shadow cast from a point light onto the plane behind (bigger and softer farther from the light). light=960,0 distance=25 opacity=0.5 soft=10 color=#000000 alone=false mask='' mix=1 parallel=false layer=false composite=normal node=''
  beveledges: Bevel Edges: a beveled, lit frame around the layer's edges (buttons, tiles). thickness=0.06 angle=-45 intensity=0.4 color=#ffffff mask='' mix=1 parallel=false layer=false composite=normal node=''
  spotlight (aka ccspotlight): Spotlight: a pool of light on the layer, darker outside it. center=center size=300 feather=200 intensity=0.3 darkness=0.6 color=#ffffff aspect=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ basic3d (aka basic3dfx swivel): Basic 3D: swivels and tilts the layer in perspective, with a specular glint. swivel=0 tilt=0 distance=0 glint=false mask='' mix=1 parallel=false layer=false composite=normal node=''
+ environment (aka ccenvironment envmap reflection): Environment: reflects another layer on this one as a chrome environment map, by its own bumps. map='' amount=0.7 bump=10 mask='' mix=1 parallel=false layer=false composite=normal node=''
 [utility]
  growbounds (aka grow): Grow Bounds: gives the effects after it room to draw outside the layer. pixels=100 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ overbrights (aka ccoverbrights clipping showclipping): Overbrights: shows clipped highlights (red) and crushed shadows (blue). threshold=0.98 shadow=0.02 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ compander (aka compand compressexpand): Compander: compresses the highlights and expands the shadows (or back) with a smooth curve. compress=1 expand=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ contentfill (aka contentawarefill cafill removeobject inpaint objectremoval): Content-Aware Fill: removes what's inside a mask (or the layer's transparent holes) and fills it from its surroundings. area=m1 method=surface expand=4 seed=1 mask='' mix=1 parallel=false layer=false composite=normal node=''
 [control]
  slider (aka slidercontrol): Slider Control: a number for expressions (effect('Slider')). value=0
  anglecontrol (aka angle): Angle Control: an angle for expressions. value=0
@@ -1057,6 +1269,22 @@ After Effects / Premiere names work as aliases (gaussian blur, keylight, fractal
  point (aka pointcontrol): Point Control: a point for expressions. value=center
  dropdown (aka dropdowncontrol menucontrol): Dropdown Menu Control: a choice (1, 2, 3 ...) for expressions. value=1 options=One,Two,Three
  layercontrol: Layer Control: a layer for expressions. layer=''
+ point3d (aka 3dpointcontrol pointcontrol3d 3dpoint): 3D Point Control: an x,y point and a z for expressions. value=center z=0
+[simulation]
+ shatter (aka shatterfx explode explosion): Shatter: breaks the layer into shards that fly apart with gravity and spin (animate time or progress). pattern=glass size=60 center=center radius=400 strength=900 gravity=900 spin=360 time=-1 at=0 depth=0.6 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ carddance (aka cards cardgrid): Card Dance: a grid of cards that move, turn and scale by a gradient layer's brightness (or the layer's own). rows=10 cols=16 map='' x=0 y=0 z=0 rotX=0 rotY=0 rotZ=0 scale=0 gap=0 shading=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ caustics (aka causticsfx watercaustics underwater): Caustics: the layer seen through a moving water surface, with caustic light patterns. map='' scale=160 height=0.6 speed=0.4 refraction=24 caustics=0.8 color=#7fd8ff tint=0.15 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ waveworld (aka waterwaves wavesim): Wave World: water waves from one or two producers, as a height map (for displacement, caustics, card dance) or shaded water. producer=center producer2=-1,-1 frequency=1 speed=300 damping=0.002 amplitude=1 view=height color=#1f6fbf mask='' mix=1 parallel=false layer=false composite=normal node=''
+ ballaction (aka ccballaction balls dotgrid): Ball Action: the layer as a grid of shaded balls that scatter and twist. spacing=16 size=0.9 scatter=0 twist=0 rotation=0 instability=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ pixelpolly (aka ccpixelpolly polly breakapart): Pixel Polly: breaks the layer into polygons that fall away with gravity and spin. force=300 gravity=600 spin=120 center=center random=0.5 grid=40 shape=triangles at=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ scatterize (aka ccscatterize disintegrate dissolveparticles): Scatterize: the layer dissolves into scattered dust (Thanos-style disintegration; animate amount). amount=0 direction=30 twist=0 sweep=0 grain=2 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ drizzle (aka ccdrizzle raindrops puddle): Drizzle: raindrops falling on water, rings rippling the layer. rate=10 life=1.5 speed=120 height=8 light=0.5 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ hair (aka cchair fur grass): Hair: strands grow out of the layer (fur, grass, fuzzy type) and sway. length=40 thickness=1.5 density=0.5 weight=0.3 wind=0.3 angle=-90 paint=over mask='' mix=1 parallel=false layer=false composite=normal node=''
+ mercury (aka ccmrmercury mrmercury liquidblobs metaballs): Mr. Mercury: liquid metal blobs pour out of the layer and drip with gravity. producer=center radius=120 rate=6 life=2.5 velocity=220 gravity=500 size=36 light=1 paint=over mask='' mix=1 parallel=false layer=false composite=normal node=''
+[immersive]
+ vrconverter (aka vrreframe reframe360 equirecttoflat vrview): VR Converter: a flat view (pan, tilt, roll, field of view) out of 360 equirectangular footage (reframe 360 shots). pan=0 tilt=0 roll=0 fov=90 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ vrrotate (aka vrrotatesphere rotatesphere rotate360): VR Rotate Sphere: turns 360 equirectangular footage (level the horizon, aim the start view). pan=0 tilt=0 roll=0 mask='' mix=1 parallel=false layer=false composite=normal node=''
+ vrplane (aka vrplanetosphere planetosphere flatto360): VR Plane to Sphere: places the flat layer onto a 360 equirectangular frame (titles and graphics for 360 video). pan=0 tilt=0 fov=60 mask='' mix=1 parallel=false layer=false composite=normal node=''
 [ffmpeg] decode-time, video clips only, static params
  denoise (aka hqdn3d): Video denoise (FFmpeg hqdn3d). strength=4
  stabilize (aka deshake): Quick stabilize while decoding (FFmpeg deshake); the Warp Stabilizer (`stabilize <clip>`, effect warpstab) is much better. strength=16
@@ -1470,6 +1698,7 @@ analyze tool: target=<media|clip> kind=<kind> [params]. Results are cached and p
  camtrack: 3D camera solve: camera path, focal length and 3D track points (run it with the camtrack verb)
  planar: planar (perspective) track of a region (run it with track ... mode=perspective)
  stabilize: Warp Stabilizer motion analysis: the camera's motion frame to frame (run it with the stabilize verb)
+ audio: audio-reactive data: 32-band spectrum and stereo levels per frame, waveform (made for you by audiospectrum, audiowaveform and audiokeys)
 ```
 
 ## graphics: HTML/CSS/JS motion graphics
