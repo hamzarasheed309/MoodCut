@@ -1753,7 +1753,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("amount", Num, N(0.5), 0.0, 1.0, U::Frac, "Blend with original (0 = original)", ["blendwithoriginal"]),
     ]),
     fx!("calculations", ["calc", "calculationsfx"], Native, "channel", "Calculations: combines a channel of this layer with a channel of another layer by a blend mode", [
-        ps!("with", Str, S(""), "Second layer (id or name; empty = itself)", ["second"]),
+        ps!("with", Str, S(""), "Second layer (id or name; empty = itself)", ["secondlayer"]),
         ps!("input", Enum(&["rgba", "gray", "red", "green", "blue", "alpha"]), S("rgba"), "Input channel"),
         ps!("second", Enum(&["rgba", "gray", "red", "green", "blue", "alpha"]), S("rgba"), "Second layer channel", ["secondchannel"]),
         ps!("mode", Enum(BLEND_MODES), S("multiply"), "Blending mode"),
@@ -1851,7 +1851,7 @@ pub static EFFECTS: &[EffectDef] = &[
     ]),
     fx!("blobbylize", ["ccblobbylize", "blobs", "liquidmetal"], Native, "distort", "Blobbylize: turns the layer into lit liquid blobs (chrome, slime, molten metal)", [
         p!("softness", Num, N(12.0), 0.5, 200.0, U::Px, "Blob softness px"),
-        p!("cutAway", Num, N(0.3), 0.0, 1.0, U::Frac, "Cut away (thinner blobs)", ["cutaway"]),
+        p!("cutAway", Num, N(0.3), 0.0, 1.0, U::Frac, "Cut away (thinner blobs)"),
         p!("light", Num, N(1.0), 0.0, 3.0, U::None, "Light intensity"),
         p!("angle", Num, N(-45.0), -INF, INF, U::Deg, "Light direction"),
         p!("refraction", Num, N(8.0), 0.0, 200.0, U::Px, "Refraction px"),
@@ -2012,7 +2012,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("color", Color, C("#ffffff"), -INF, INF, U::None, "Color"),
         ps!("paint", Enum(&["replace", "over", "reveal"]), S("replace"), "Strokes alone, over the layer, or revealing the layer"),
     ]),
-    fx!("brushwriteon", ["write-on", "paintwriteon", "brushstroke"], Native, "generate", "Write-on: paints a stroke along the path the (keyframed) brush position takes over time", [
+    fx!("brushwriteon", ["paintwriteon", "brushstroke"], Native, "generate", "Write-on: paints a stroke along the path the (keyframed) brush position takes over time", [
         p!("brush", Vec2, Center, -INF, INF, U::Px, "Brush position (keyframe it along the path)", ["brushposition"]),
         p!("size", Num, N(16.0), 0.5, 2000.0, U::Px, "Brush size px"),
         p!("hardness", Num, N(0.8), 0.0, 1.0, U::Frac, "Brush hardness"),
@@ -2033,7 +2033,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("at", Num, N(0.0), 0.0, 1e4, U::Sec, "Break time (layer time s)"),
         p!("depth", Num, N(0.6), 0.0, 1.0, U::Frac, "Shading of turning pieces"),
     ]),
-    fx!("carddance", ["card dance", "cards", "cardgrid"], Native, "simulation", "Card Dance: a grid of cards that move, turn and scale by a gradient layer's brightness (or the layer's own)", [
+    fx!("carddance", ["cards", "cardgrid"], Native, "simulation", "Card Dance: a grid of cards that move, turn and scale by a gradient layer's brightness (or the layer's own)", [
         ps!("rows", Num, N(10.0), "Rows (1-60)"),
         ps!("cols", Num, N(16.0), "Columns (1-60)", ["columns"]),
         ps!("map", Str, S(""), "Gradient layer (id or name; empty = this layer's brightness)", ["gradient"]),
@@ -2057,7 +2057,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("color", Color, C("#7fd8ff"), -INF, INF, U::None, "Surface color"),
         p!("tint", Num, N(0.15), 0.0, 1.0, U::Frac, "Surface opacity"),
     ]),
-    fx!("waveworld", ["wave world", "waterwaves", "wavesim"], Native, "simulation", "Wave World: water waves from one or two producers, as a height map (for displacement, caustics, card dance) or shaded water", [
+    fx!("waveworld", ["waterwaves", "wavesim"], Native, "simulation", "Wave World: water waves from one or two producers, as a height map (for displacement, caustics, card dance) or shaded water", [
         p!("producer", Vec2, Center, -INF, INF, U::Px, "Producer 1 (comp px)", ["producer1"]),
         p!("producer2", Vec2, V(-1.0, -1.0), -INF, INF, U::Px, "Producer 2 (comp px; -1,-1 = none)"),
         p!("frequency", Num, N(1.0), 0.01, 30.0, U::Hz, "Waves per second"),
@@ -2195,7 +2195,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("expand", Num, N(4.0), 0.0, 200.0, U::Px, "Grow the area px"),
         p!("seed", Num, N(1.0), 0.0, 1e6, U::None, "Texture seed (object)"),
     ]),
-    fx!("matchgrain", ["grainmatch", "match grain"], Native, "noise", "Match Grain: adds grain as strong as another layer's (so inserts match the plate)", [
+    fx!("matchgrain", ["grainmatch"], Native, "noise", "Match Grain: adds grain as strong as another layer's (so inserts match the plate)", [
         ps!("from", Str, S(""), "Layer to match (id or name)", ["source"]),
         p!("intensity", Num, N(1.0), 0.0, 5.0, U::None, "Intensity"),
         p!("size", Num, N(1.0), 0.5, 10.0, U::Px, "Grain size px"),

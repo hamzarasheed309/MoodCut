@@ -654,10 +654,8 @@ fn build(def: &Vfx, v: &mut V, targets: &[String], ex: &Exec) -> Result<()> {
             v.l(format!("anim {title} rangeIn"));
             v.l(format!("fx {title} lightsweep width={} intensity=1.2", v.px(80.0)));
             v.l(format!("kf {title}.f1 center 0.8:{},{} 2.4:{},{}@inOutSine", v.n(cw * 0.15), v.n(ch / 2.0), v.n(cw * 0.86), v.n(ch / 2.0)));
-            let t4 = v.track();
-            v.l(format!("light {t4} rig=studio at={} dur={}", v.n(s0), v.n(d0)));
-            let t5 = v.track();
-            v.l(format!("camera {t5} at={} dur={} move=orbit amount=25", v.n(s0), v.n(d0)));
+            v.l(format!("light rig=studio at={} dur={}", v.n(s0), v.n(d0)));
+            v.l(format!("camera at={} dur={} move=orbit amount=25", v.n(s0), v.n(d0)));
         }
         // ------------------------------------------------------------------ looks
         "film" => {
@@ -784,7 +782,7 @@ fn build(def: &Vfx, v: &mut V, targets: &[String], ex: &Exec) -> Result<()> {
             let c = v.color.clone();
             let a = v.solid("embers", "#000000", at, d, "blend=screen");
             v.l(format!(
-                "fx {a} particles pos={},{} radiusX={} rate={} life=5 velocity={} direction=0 spread=30 gravity={} wind={} type=spark size={} endSize=0 color={c} endColor=#ff3d00 paint=replace",
+                "fx {a} particles pos={},{} radiusX={} rate={} life=5 velocity={} direction=0 spread=30 gravity={} wind={},0 type=spark size={} endSize=0 color={c} endColor=#ff3d00 paint=replace",
                 v.n(cw / 2.0), v.n(ch + 20.0), v.n(cw / 2.0), v.a(40.0), v.px(110.0), v.px(-25.0), v.px(15.0), v.px(6.0)
             ));
             v.l(format!("fx {a} glow radius={} intensity=0.9 threshold=0.2", v.px(12.0)));
@@ -874,8 +872,7 @@ fn build(def: &Vfx, v: &mut V, targets: &[String], ex: &Exec) -> Result<()> {
         "parallax" => {
             let ids = targets.join(",");
             v.l(format!("set {ids} 3d=1"));
-            let t = v.track();
-            v.l(format!("camera {t} at={} dur={} move=pushin amount={}", v.n(at), v.n(d), v.n(250.0 * v.amt)));
+            v.l(format!("camera at={} dur={} move=pushin amount={}", v.n(at), v.n(d), v.n(250.0 * v.amt)));
         }
         other => bail!("vfx {other} has no build"),
     }

@@ -1195,7 +1195,7 @@ fn precompose_options_and_comp_tools() {
     assert_eq!(x.dur, Some(4.0));
     let sq = p.item("sq").unwrap();
     assert_eq!((sq.start, sq.dur), (0.0, 4.0));
-    let log = ok(&mut p, "add X at=0 as=nx\ncomp open nx");
+    let log = ok(&mut p, "comp use s1\nadd X V4 at=0 as=nx\ncomp open nx");
     assert!(log.iter().any(|l| l.contains("active comp s")), "{log:?}");
 }
 
@@ -1251,5 +1251,6 @@ fn audio_to_keyframes_and_spectrum() {
     let mut q = proj();
     ok(&mut q, "import /m/song.mp3\nadd m1 A1 at=0 dur=4\nsolid #000000 at=0 dur=4 as=viz\nfx viz audiospectrum audio=c1 shape=circle");
     assert!(q.audio.contains_key("m1"));
-    assert!(err(&mut q, "import /i/still.png\nsolid #000 at=0 dur=1 as=v2\nfx v2 audiowaveform audio=m2").contains("no sound"));
+    let log = ok(&mut q, "import /i/still.png\nsolid #000 at=0 dur=1 as=v2\nfx v2 audiowaveform audio=m2");
+    assert!(log.iter().any(|l| l.contains("no sound")), "{log:?}");
 }

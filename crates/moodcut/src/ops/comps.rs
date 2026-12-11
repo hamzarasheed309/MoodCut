@@ -142,7 +142,8 @@ impl<'a> Exec<'a> {
             }
             "open" | "source" => {
                 let k = a.shift().ok_or_else(|| anyhow!("comp open <precomp layer|comp>"))?;
-                let id = match self.p.item(&k) {
+                let item = self.item_id(&k).ok().and_then(|i| self.p.item(&i));
+                let id = match item {
                     Some(it) if it.kind == ItemKind::Comp => it.src.clone().unwrap_or_default(),
                     Some(it) => bail!("{} is a {} layer, not a precomp", it.id, it.kind.name()),
                     None => self.p.comp(&k).ok_or_else(|| anyhow!("unknown comp or precomp layer '{k}'"))?.id.clone(),

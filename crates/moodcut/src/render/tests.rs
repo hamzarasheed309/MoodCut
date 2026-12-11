@@ -388,8 +388,9 @@ fn effects_read_other_layers_and_sound() {
     let half = opaque_px(&frame(&project(&format!("{base}\nfx box gradientwipe map=ramp completion=50")), 1.0));
     assert!(half > full / 4 && half < full * 3 / 4, "{half} of {full}");
     // set matte from another layer: only where the ramp is bright
-    let sm = opaque_px(&frame(&project(&format!("{base}\nfx box setmatte from=ramp channel=luma")), 1.0));
-    assert!(sm < full && sm > full / 4, "{sm} of {full}");
+    let sm = frame(&project(&format!("{base}\nfx box setmatte from=ramp channel=luma")), 1.0);
+    let strong = sm.data().chunks_exact(4).filter(|p| p[3] > 128).count();
+    assert!(strong > full / 4 && strong < full * 3 / 4, "{strong} of {full}");
     // audio spectrum from measured sound
     let mut p = project("comp set bg=none\nsolid #000000 at=0 dur=2 as=viz\nfx viz audiospectrum shape=line start=40,300 end=600,300 height=200 thickness=8");
     let v = crate::ops::tests::mock_audio();
@@ -430,7 +431,7 @@ fn new_effects_change_the_picture() {
     let c = px(&frame(&project(&s), 1.0), 160, 90);
     assert!(c[0] < 120 && c[2] > 150, "filled from the blue around it {c:?}");
     // timewarp at 50% shows the layer half way along its move
-    let tw = "comp set bg=none\nsolid #ffffff w=40 h=40 at=0 dur=2 as=dot\nkf dot pos 0:50,180 2:590,180@linear";
+    let tw = "comp set bg=none\nsolid #ffffff w=40 h=40 at=0 dur=2 as=dot\nkf dot pos 0:50,180@linear 2:590,180";
     let f = frame(&project(&format!("{tw}\nfx dot timewarp speed=50")), 1.0);
     assert!(px(&f, 92, 90)[3] > 200 && px(&f, 160, 90)[3] == 0, "slowed to half speed");
 }
