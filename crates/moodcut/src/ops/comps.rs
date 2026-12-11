@@ -140,20 +140,26 @@ impl<'a> Exec<'a> {
                 self.note(format!("~{cid} trimmed to {}-{} ({})", fmt_t(t0), fmt_t(t1), fmt_t(t1 - t0)));
                 Ok(())
             }
-            "open" | "source" => {
-                let k = a.shift().ok_or_else(|| anyhow!("comp open <precomp layer|comp>"))?;
-                let item = self.item_id(&k).ok().and_then(|i| self.p.item(&i));
-                let id = match item {
-                    Some(it) if it.kind == ItemKind::Comp => it.src.clone().unwrap_or_default(),
-                    Some(it) => bail!("{} is a {} layer, not a precomp", it.id, it.kind.name()),
-                    None => self.p.comp(&k).ok_or_else(|| anyhow!("unknown comp or precomp layer '{k}'"))?.id.clone(),
-                };
-                self.comp = id.clone();
-                self.note(format!("active comp {id}"));
-                Ok(())
+            "source" => {
+                let k = a.shift().ok_or_else(|| anyhow!("comp source <precomp layer>"))?;
+                let mut sub = A::from_pos(vec![k]);
+                self.c_comp_more_open(&mut sub)
             }
             other => bail!("comp {other}? use: comp new|use|open|main|set|list|tree|dup|del|trim|expose|unexpose|props"),
         }
+    }
+
+    fn c_comp_more_open(&mut self, a: &mut A) -> Result<()> {
+        let k = a.shift().unwrap_or_default();
+        let item = self.item_id(&k).ok().and_then(|i| self.p.item(&i));
+        let id = match item {
+            Some(it) if it.kind == ItemKind::Comp => it.src.clone().unwrap_or_default(),
+            Some(it) => bail!("{} is a {} layer, not a precomp", it.id, it.kind.name()),
+            None => bail!("unknown precomp layer '{k}'"),
+        };
+        self.comp = id.clone();
+        self.note(format!("active comp {id}"));
+        Ok(())
     }
 
     fn comp_line(&self, c: &Comp) -> String {

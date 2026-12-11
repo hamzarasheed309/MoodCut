@@ -943,7 +943,13 @@ impl<'a> Exec<'a> {
             }
             "use" | "open" | "select" => {
                 let k = a.shift().ok_or_else(|| anyhow!("comp use <id>"))?;
-                let id = self.p.comp(&k).ok_or_else(|| anyhow!("unknown comp '{k}'"))?.id.clone();
+                // a comp, or a precomp layer (Open Layer Source)
+                let nested = self.item_id(&k).ok().and_then(|i| self.p.item(&i)).filter(|it| it.kind == ItemKind::Comp).and_then(|it| it.src.clone());
+                let id = match (self.p.comp(&k), nested) {
+                    (Some(c), _) => c.id.clone(),
+                    (None, Some(src)) => src,
+                    (None, None) => bail!("unknown comp or precomp layer '{k}'"),
+                };
                 self.comp = id.clone();
                 self.note(format!("active comp {id}"));
             }
