@@ -203,6 +203,7 @@ function LayerRow({ n, it, track, above, all, dur, dragging, setDragging }: { n:
           </span>
           <span class="ae-switches">
             <Sw on={flag(it, "shy")} label="⛄" title="Shy: hidden from this list when Hide Shy Layers is on" onToggle={() => toggle("shy")} dim />
+            {it.kind === "comp" && <Sw on={flag(it, "collapse")} label="☀" title="Collapse Transformations: the precomp's layers draw straight into this comp (sharp at any scale, not cropped, their blend modes reach the layers below)" onToggle={() => run(`set ${it.id} collapse=${flag(it, "collapse") ? 0 : 1}`, true)} />}
             {visual && <Sw on={flag(it, "effects", true)} label="fx" title="Effects switch: turn all of the layer's effects off or on" onToggle={() => toggle("effects", true)} />}
             {visual && <Sw on={flag(it, "mblur")} label="◔" title="Motion blur" onToggle={() => toggle("mblur")} />}
             {visual && <Sw on={is3d(it)} label="3D" title="3D layer: seen through cameras, lit by lights" onToggle={() => run(`layer ${it.id} 3d=${is3d(it) ? 0 : 1}`, true)} />}

@@ -840,6 +840,8 @@ impl<'a> Exec<'a> {
             "jcut" => self.c_splitedit(&mut a, true),
             "lcut" => self.c_splitedit(&mut a, false),
             "brand" | "brandkit" => self.c_brand(&mut a),
+            "audiokeys" | "audio2keys" | "audiotokeys" | "convertaudio" => self.c_audiokeys(&mut a),
+            "vfx" | "look" | "effectpreset" => self.c_vfx(&mut a),
             "sound" | "essentialsound" => self.c_sound(&mut a),
             "undo" | "redo" => bail!("undo/redo must be sent on their own (or use the project tool)"),
             v => {
@@ -848,6 +850,9 @@ impl<'a> Exec<'a> {
                 bail!("unknown command '{v}'.{hint} (help edit)")
             }
         }?;
+        if matches!(c.verb.as_str(), "fx" | "effect") {
+            self.audio_fx_hook()?;
+        }
         // anything left unconsumed is an error (catches typos)
         let left = a.rest();
         if !left.is_empty() {
@@ -1040,7 +1045,7 @@ impl<'a> Exec<'a> {
                 self.p.comps.push(c);
                 self.created.push(id);
             }
-            other => bail!("comp {other}? use: comp new|use|main|set|del|dup"),
+            other => return self.c_comp_more(other, a),
         }
         Ok(())
     }
@@ -2136,7 +2141,7 @@ pub const VERBS: &[&str] = &[
     "freeze", "dup", "replace", "close", "gap", "detach", "fit", "set", "kf", "kf+", "kf-", "expr", "anim", "fx", "afx", "tr", "fade", "mask", "matte", "parent",
     "color", "lut", "marker", "master", "name", "duck", "precomp", "autocut", "captions", "montage", "beats", "reframe", "title", "keep", "null", "camera", "roll",
     "lift", "extract", "swap", "paste", "stagger", "align", "nudge", "distribute", "ease", "workarea", "sound", "sfx", "speedramp", "punchin", "jcut", "lcut", "brand", "undo", "redo",
-    "grade", "still", "match", "bus", "send", "repair", "roomtone", "camtrack", "node",
+    "grade", "still", "match", "bus", "send", "repair", "roomtone", "camtrack", "node", "layer", "link", "light", "stabilize", "audiokeys", "vfx",
 ];
 
 /// How a placed clip treats clips already there: `overwrite` / `insert` (or `ripple`) as flags or `mode=`.

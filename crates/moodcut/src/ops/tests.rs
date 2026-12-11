@@ -63,6 +63,7 @@ impl Env for Mock {
             "planar" => mock_planar(),
             "track" => serde_json::json!({"kind": "region", "samples": [[0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.95], [1.0, 1.0, 0.0, 0.02, 0.0, 1.0, 0.01, 0.9]]}),
             "stabilize" => mock_stabilize(),
+            "audio" => mock_audio(),
             _ => bail!("no analysis {kind}"),
         })
     }
@@ -76,6 +77,20 @@ pub(crate) fn mock_camera_solve() -> serde_json::Value {
         "frames": [[0.0, 0, 0, 0, 0, 0, 0], [1.0, 0, 0.05, 0, 0.1, 0, 0], [2.0, 0, 0.1, 0, 0.2, 0, 0]],
         "points": [[0.0, 0.3, 1.0, 0.2, 30], [0.3, 0.32, 1.2, 0.3, 25], [-0.3, 0.28, 1.1, 0.3, 20], [0.1, -0.1, 1.4, 0.5, 10]]
     })
+}
+
+/// Four seconds of music: a bass hit every half second over a quiet high tone.
+pub(crate) fn mock_audio() -> serde_json::Value {
+    let sr = 48000usize;
+    let pcm: Vec<[f32; 2]> = (0..sr * 4)
+        .map(|i| {
+            let t = i as f32 / sr as f32;
+            let env = (-(t % 0.5) * 14.0).exp();
+            let s = (t * 2.0 * std::f32::consts::PI * 60.0).sin() * env * 0.8 + (t * 2.0 * std::f32::consts::PI * 3000.0).sin() * 0.03;
+            [s, s * 0.7]
+        })
+        .collect();
+    crate::analyze::audio_features(&pcm)
 }
 
 /// A handheld camera jittering left and right, one weak frame in the middle.
@@ -1133,4 +1148,108 @@ fn text_range_and_decode_presets_build_animators() {
     assert_eq!(kinds, vec!["range", "decode", "wiggle"]);
     let off = p.item("t1").unwrap().anims[0].props.get("offset").unwrap();
     assert_eq!(off.k.len(), 2, "the selection's offset is keyed");
+}
+
+#[test]
+fn essential_properties_on_precomp_copies() {
+    let mut p = proj();
+    ok(&mut p, "comp new 'Card' 800x400 30 dur=4\ntext 'Hello' at=0 dur=4 as=title\nshape rect w=300 h=80 fill=#ff0000 at=0 dur=4 as=bar\nfx title glow\ncomp expose title.text as=Title\ncomp expose bar.s1.fill as=Accent\ncomp expose title.f1.radius as=Glow\ncomp use s1\nadd s2 at=0 as=card1\nadd s2 V2 at=0 as=card2\nset card1 Title='One' Accent=#00ff00\nkf card2 Glow 0:5 2:40");
+    let c = p.comp("s2").unwrap();
+    assert_eq!(c.exposed.len(), 3);
+    assert_eq!(c.exposed[1].sub.as_deref(), Some("s1"));
+    let one = p.item("card1").unwrap();
+    assert_eq!(one.props["@Title"].v.str(), "One");
+    assert!(one.props.contains_key("@Accent"));
+    assert_eq!(p.item("card2").unwrap().props["@Glow"].k.len(), 2);
+    let log = ok(&mut p, "comp props s2\ncomp list\ncomp tree");
+    assert!(log.iter().any(|l| l.contains("Title = ")), "{log:?}");
+    assert!(log.iter().any(|l| l.contains("nested in s1")), "{log:?}");
+    assert!(err(&mut p, "comp expose s2 title.text as=Again").contains("already exposed"));
+    assert!(err(&mut p, "comp expose s2 title.nope as=X").contains("unknown property"));
+    assert!(err(&mut p, "set card1 Nope=1").contains("Nope"));
+    // the precomp switches
+    ok(&mut p, "set card1 collapse=1 reverse=1 hold=1 fps=12");
+    ok(&mut p, "comp unexpose s2 Glow");
+    assert_eq!(p.comp("s2").unwrap().exposed.len(), 2);
+}
+
+#[test]
+fn precompose_options_and_comp_tools() {
+    let mut p = proj();
+    ok(&mut p, "import /v/a.mp4\nadd m1[2-8] at=1 as=shot\nfx shot blur radius=4\nprecomp shot leave");
+    let it = p.item("shot").unwrap();
+    assert_eq!(it.kind, ItemKind::Comp);
+    assert_eq!(it.fx.len(), 1, "the blur stays on the precomp layer");
+    assert_eq!((it.start, it.dur, it.src_in), (1.0, 6.0, 2.0));
+    let inner = p.comp(it.src.as_deref().unwrap()).unwrap();
+    assert_eq!((inner.w, inner.h, inner.dur), (1920, 1080, Some(30.0)));
+    assert_eq!(inner.items().next().unwrap().start, 0.0);
+    // full keeps the comp's length and the layer's time
+    ok(&mut p, "text 'A' V3 at=2 dur=1 as=word\nprecomp word full name=Full");
+    let full = p.comp("Full").unwrap();
+    assert_eq!(full.dur, Some(7.0));
+    assert_eq!(full.items().next().unwrap().start, 2.0);
+    // trim to the work area, open a precomp's source
+    ok(&mut p, "comp new 'X' 640x360 30\nsolid #ffffff at=0 dur=10 as=sq\nworkarea 2 6\ncomp trim");
+    let x = p.comp("X").unwrap();
+    assert_eq!(x.dur, Some(4.0));
+    let sq = p.item("sq").unwrap();
+    assert_eq!((sq.start, sq.dur), (0.0, 4.0));
+    let log = ok(&mut p, "add X at=0 as=nx\ncomp open nx");
+    assert!(log.iter().any(|l| l.contains("active comp s")), "{log:?}");
+}
+
+#[test]
+fn every_vfx_builds() {
+    for v in super::vfx::VFX {
+        let mut p = proj();
+        ok(&mut p, "import /v/a.mp4 /m/song.mp3 /i/logo.png\nadd m1 at=0 dur=6\nadd m2 A1 at=0 dur=4\ntext 'Hi' V2 at=0 dur=6 as=word");
+        let hit = matches!(v.group, "hit" | "transition");
+        let mut line = format!("vfx {}", v.name);
+        match v.needs {
+            super::vfx::Needs::Layer => line.push_str(" word"),
+            super::vfx::Needs::Optional if v.group == "text" => line.push_str(" text='GO'"),
+            _ => {}
+        }
+        match v.name {
+            "visualizer" => line.push_str(" layer=c2 logo=word"),
+            "title3d" => line.push_str(" text='GO'"),
+            _ => {}
+        }
+        if hit {
+            line.push_str(" at=2");
+        }
+        let before: usize = p.comps.iter().map(|c| c.items().count()).sum();
+        let log = ok(&mut p, &line);
+        assert!(log.iter().any(|l| l.starts_with(&format!("vfx {}", v.name))), "{}: {log:?}", v.name);
+        let after: usize = p.comps.iter().map(|c| c.items().count()).sum();
+        assert!(after > before || p.item("word").is_some_and(|w| !w.fx.is_empty() || w.matte.is_some() || !w.anims.is_empty() || w.props.contains_key("3d")), "{} made nothing", v.name);
+        // looks also work on a target layer
+        if v.needs == super::vfx::Needs::Optional && v.group == "look" {
+            ok(&mut p, &format!("vfx {} c1", v.name));
+        }
+    }
+    let mut p = proj();
+    assert!(err(&mut p, "vfx glitch").contains("at="));
+    assert!(err(&mut p, "vfx nope at=1").contains("unknown vfx"));
+    assert!(err(&mut p, "vfx film wobble=3").contains("wobble"));
+}
+
+#[test]
+fn audio_to_keyframes_and_spectrum() {
+    let mut p = proj();
+    ok(&mut p, "import /m/song.mp3\nadd m1 A1 at=0 dur=4\naudiokeys c1 bands=3 as=amp");
+    let amp = p.item("amp").unwrap();
+    assert_eq!(amp.kind, ItemKind::Null);
+    assert_eq!(amp.fx.len(), 6);
+    let keys = &amp.fx[3].props["value"].k;
+    assert!(keys.len() >= 120, "{}", keys.len());
+    let (lo, hi) = keys.iter().fold((f64::MAX, f64::MIN), |(a, b), k| (a.min(k.v.num()), b.max(k.v.num())));
+    assert!(hi > lo + 10.0, "the bass slider follows the hits: {lo}..{hi}");
+    assert!(p.audio.contains_key("m1"));
+    // an effect reading the sound measures it the first time
+    let mut q = proj();
+    ok(&mut q, "import /m/song.mp3\nadd m1 A1 at=0 dur=4\nsolid #000000 at=0 dur=4 as=viz\nfx viz audiospectrum audio=c1 shape=circle");
+    assert!(q.audio.contains_key("m1"));
+    assert!(err(&mut q, "import /i/still.png\nsolid #000 at=0 dur=1 as=v2\nfx v2 audiowaveform audio=m2").contains("no sound"));
 }

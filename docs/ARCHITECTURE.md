@@ -234,6 +234,20 @@ the project (`Project::stabs`). At render time the camera path is integrated, sm
 the middle frame), and each decoded frame is warped by the correction; framing computes the smallest zoom that hides
 the edges in every frame. Settings change without a new analysis.
 
+**Compositions** (`render/comp.rs`, `ops/comps.rs`): each comp renders through a `CompR` whose `base` transform maps
+comp px to output px. A precomp normally renders into its own pixmap at the size it is seen at and is then
+transformed like footage; with `collapse=1` the child `CompR` gets the precomp layer's whole transform as its base
+and draws into a frame-sized buffer (sharp at any scale, not cropped), or, when nothing on the precomp layer needs
+it as one image, straight onto the parent's frame between the layers below and above, so its blend modes reach
+them. Essential Properties (`Comp::exposed`) name properties of layers inside; a precomp layer stores its values
+as `@Name` props, and the renderer clones the nested comp with those values set (read at the layer's time).
+
+**Layer maps and sound**: effects get an `FxEnv` in their context: `layer(id)` renders another layer of the comp at
+the same time into output px (with a depth limit for maps of maps) and `spectrum`/`waveform` read a layer's
+measured sound (`Project::audio`: 32 log bands and stereo levels at 30 fps, a 400/s waveform envelope, base64 in the
+project file). Time effects that need other moments of the layer (Timewarp, Time Displacement, Echo, Force Motion
+Blur) run in the compositor, not in the effect chain.
+
 **Expressions** reach other layers through a scope the renderer puts in the expression context: `l1.rot`,
 `c2.f1.value` and `f1` resolve to that layer's property or effect value at the same comp time, with a depth limit
 that cuts loops (`link` writes them).
@@ -472,7 +486,12 @@ crates/moodcut/src/
   render/light3d.rs 3D world matrices, lights, materials, shadows, depth of field
   render/stab.rs   Warp Stabilizer corrections and frame warp
   render/fx_ae.rs, fx_gen.rs, pathops.rs  After Effects effects, generators and particles, shape path operators
+  render/fx_more.rs, fx_sim.rs  the rest of the effects menu: channel/distort/key/transition/VR effects, Content-Aware
+                   Fill, Roto Brush; generators, simulations and the audio spectrum / waveform
   ops/layers.rs, three_d.rs, stabilize.rs  layer stack and switches, links, lights, the stabilize verb
+  ops/comps.rs     comp list/tree/trim/open, Essential Properties (comp expose), set on precomp copies
+  ops/reactive.rs  the sound measured for audio-reactive effects (Project.audio), audiokeys
+  ops/vfx.rs       vfx: named native effect builds as script, and the help vfx guide
 assets/gfx_shim.js virtual clock injected into HTML graphics
 assets/gfx_preview.js bridge that lets the editor drive a graphic's live preview
 installer/         Inno Setup script and wizard artwork; install.ps1 / install.sh at the root are the one-liners

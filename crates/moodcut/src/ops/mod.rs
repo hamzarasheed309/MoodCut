@@ -16,6 +16,9 @@ pub mod tracking;
 pub mod stabilize;
 pub mod three_d;
 pub mod layers;
+pub mod comps;
+pub mod reactive;
+pub mod vfx;
 
 pub use exec::{run, Env, ExecError, ExecOut, Ui};
 #[cfg(test)]

@@ -177,7 +177,14 @@ pub static NESTED: &[P] = &[
     p!("remap", Num, N(-1.0), -1.0, INF, U::Sec, "Time remap keyframes -> nested comp seconds (-1 = off)"),
     p!("vol", Num, N(0.0), -96.0, 24.0, U::Db, "Audio gain of the nested comp in dB", ["volume"]),
     ps!("mute", Bool, B(false), "Mute nested audio"),
+    ps!("collapse", Bool, B(false), "Collapse Transformations / Continuously Rasterize: the precomp's layers draw straight into this comp through the layer's transform (not cropped to the precomp's frame, type and shapes sharp at any scale, and with no effects, masks or matte on this layer their blend modes reach the layers below)", ["collapsetransformations", "continuouslyrasterize", "rasterize"]),
+    ps!("reverse", Bool, B(false), "Time-Reverse Layer: the nested comp plays backwards (picture)", ["rev", "timereverse"]),
+    ps!("hold", Bool, B(false), "Freeze Frame: holds the nested comp on its in-point frame", ["freeze"]),
+    p!("fps", Num, N(0.0), 0.0, 240.0, U::None, "Preserve frame rate when nested: the precomp steps at this rate (0 = the comp's own rate, smooth)", ["framerate", "preservefps"]),
 ];
+
+/// The words of a text layer, as an Essential Property (`comp expose s2 t1.text`).
+pub static ESS_TEXT: P = p!("text", Str, S(""), -INF, INF, U::None, "Text content", ["content", "source", "sourcetext"]);
 
 pub const WEIGHTS: &[(&str, f64)] = &[
     ("thin", 100.0),
@@ -539,7 +546,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("outBlack", Num, N(0.0), 0.0, 1.0, U::Frac, "Output black"),
         p!("outWhite", Num, N(1.0), 0.0, 1.0, U::Frac, "Output white"),
     ]),
-    fx!("curves", [], Native, "color", "Tone curves from control points 'x,y x,y ...' (0..1)", [
+    fx!("curves", ["psarbitrarymap", "arbitrarymap"], Native, "color", "Tone curves from control points 'x,y x,y ...' (0..1)", [
         ps!("master", Str, S(""), "RGB curve points e.g. '0,0 .25,.2 .75,.85 1,1'", ["rgb"]),
         ps!("r", Str, S(""), "Red curve points"),
         ps!("g", Str, S(""), "Green curve points"),
@@ -648,7 +655,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("density", Num, N(0.25), 0.0, 1.0, U::Frac, "Density"),
         ps!("preserve", Bool, B(true), "Preserve luminosity"),
     ]),
-    fx!("tritone", [], Native, "color", "Map shadows, midtones and highlights to three colors", [
+    fx!("tritone", ["cctoner", "toner"], Native, "color", "Map shadows, midtones and highlights to three colors", [
         p!("shadows", Color, C("#0b0b1a"), -INF, INF, U::None, "Shadow color"),
         p!("midtones", Color, C("#7f6a4f"), -INF, INF, U::None, "Midtone color"),
         p!("highlights", Color, C("#fff6e5"), -INF, INF, U::None, "Highlight color"),
@@ -659,7 +666,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("clip", Num, N(0.005), 0.0, 0.2, U::Frac, "Fraction clipped at black and at white"),
         ps!("perchannel", Bool, B(false), "Per channel (auto color)"),
     ]),
-    fx!("softclip", ["highlightrolloff", "rolloff"], Native, "color", "Highlight roll-off: compresses highlights above the knee instead of clipping them", [
+    fx!("softclip", ["hdrcompression", "hdrhighlightcompression", "highlightrolloff", "rolloff"], Native, "color", "Highlight roll-off: compresses highlights above the knee instead of clipping them", [
         p!("knee", Num, N(0.75), 0.3, 1.0, U::Frac, "Where the roll-off starts"),
         p!("strength", Num, N(1.0), 0.0, 1.0, U::Frac, "Amount"),
     ]),
@@ -783,7 +790,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("density", Num, N(0.0), -100.0, 100.0, U::None, "Density of every color", ["den"]),
         p!("sat", Num, N(0.0), -100.0, 100.0, U::None, "Saturation of every color", ["saturation"]),
     ]),
-    fx!("cst", ["colorspacetransform", "colorspace", "csc"], Native, "color", "Color space transform: convert between camera log, scene linear, ACEScct, HDR and display encodings, with tone and gamut mapping (Resolve's CST)", [
+    fx!("cst", ["colorprofileconverter", "colorspacetransform", "colorspace", "csc"], Native, "color", "Color space transform: convert between camera log, scene linear, ACEScct, HDR and display encodings, with tone and gamut mapping (Resolve's CST)", [
         ps!("from", Enum(CST_SPACES), S("rec709"), "Input encoding and gamut", ["in", "input"]),
         ps!("to", Enum(CST_SPACES), S("rec709"), "Output encoding and gamut", ["out", "output"]),
         ps!("tonemap", Enum(&["simple", "luma", "none"]), S("simple"), "Tone mapping into the output range: simple rolls each channel off, luma rolls luminance off (keeps hue), none clips"),
@@ -791,7 +798,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("exposure", Num, N(0.0), -5.0, 5.0, U::None, "Exposure in stops, applied in scene linear", ["exp"]),
     ]),
     // ---- blur & sharpen
-    fx!("blur", ["gaussian", "gaussianblur", "boxblur", "fastblur"], Native, "blur", "Gaussian blur", [
+    fx!("blur", ["vrblur", "gaussian", "gaussianblur", "boxblur", "fastblur"], Native, "blur", "Gaussian blur", [
         p!("radius", Num, N(10.0), 0.0, 500.0, U::Px, "Blur radius", ["r", "amount"]),
         ps!("dir", Enum(&["both", "h", "v"]), S("both"), "Blur direction"),
     ]),
@@ -822,11 +829,11 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("bright", Num, N(1.5), 0.0, 10.0, U::None, "Highlight bloom"),
         p!("threshold", Num, N(0.75), 0.0, 1.0, U::Frac, "Highlight threshold"),
     ]),
-    fx!("sharpen", ["unsharp"], Native, "blur", "Unsharp mask sharpening", [
+    fx!("sharpen", ["vrsharpen", "unsharp"], Native, "blur", "Unsharp mask sharpening", [
         p!("amount", Num, N(1.0), 0.0, 5.0, U::None, "Amount"),
         p!("radius", Num, N(1.5), 0.5, 20.0, U::Px, "Radius"),
     ]),
-    fx!("glow", ["bloom"], Native, "stylize", "Glow / bloom", [
+    fx!("glow", ["vrglow", "bloom"], Native, "stylize", "Glow / bloom", [
         p!("radius", Num, N(24.0), 0.0, 500.0, U::Px, "Glow radius"),
         p!("intensity", Num, N(1.0), 0.0, 10.0, U::None, "Intensity"),
         p!("threshold", Num, N(0.6), 0.0, 1.0, U::Frac, "Brightness threshold"),
@@ -860,11 +867,11 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("color", Num, N(1.0), 0.0, 1.0, U::Frac, "Color grain amount when mono is off (0 = mono)", ["chroma"]),
     ]),
     fx!("pixelate", ["mosaic"], Native, "stylize", "Pixelate", [p!("size", Num, N(16.0), 1.0, 500.0, U::Px, "Block size")]),
-    fx!("rgbsplit", ["chromatic", "chromaticaberration", "rgbshift"], Native, "stylize", "RGB channel split", [
+    fx!("rgbsplit", ["vrchromaticaberrations", "chromatic", "chromaticaberration", "rgbshift"], Native, "stylize", "RGB channel split", [
         p!("amount", Num, N(6.0), 0.0, 200.0, U::Px, "Offset"),
         p!("angle", Num, N(0.0), -INF, INF, U::Deg, "Direction"),
     ]),
-    fx!("glitch", ["datamosh"], Native, "stylize", "Digital glitch (slice displacement + RGB split)", [
+    fx!("glitch", ["vrdigitalglitch", "vrglitch", "datamosh"], Native, "stylize", "Digital glitch (slice displacement + RGB split)", [
         p!("amount", Num, N(0.5), 0.0, 1.0, U::Frac, "Intensity"),
         p!("slices", Num, N(14.0), 1.0, 200.0, U::None, "Number of slices"),
         p!("speed", Num, N(12.0), 0.0, 60.0, U::Hz, "Changes per second"),
@@ -933,7 +940,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("amount", Num, N(0.6), 0.0, 1.0, U::Frac, "Strength"),
         p!("speed", Num, N(0.25), 0.0, 5.0, U::None, "Drift speed"),
     ]),
-    fx!("fourcolor", ["4color", "fourcolorgradient"], Native, "generate", "Four-color corner gradient over the layer (apply to a solid for a background)", [
+    fx!("fourcolor", ["vrcolorgradients", "4color", "fourcolorgradient"], Native, "generate", "Four-color corner gradient over the layer (apply to a solid for a background)", [
         p!("tl", Color, C("#ff3b6b"), -INF, INF, U::None, "Top-left color"),
         p!("tr", Color, C("#ffb020"), -INF, INF, U::None, "Top-right color"),
         p!("bl", Color, C("#3b5bff"), -INF, INF, U::None, "Bottom-left color"),
@@ -953,7 +960,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("color", Color, C("#ffffff80"), -INF, INF, U::None, "Line color"),
         p!("offset", Vec2, V(0.0, 0.0), -INF, INF, U::None, "Grid offset (px)"),
     ]),
-    fx!("fractal", ["fractalnoise", "clouds", "noisetexture"], Native, "generate", "Fractal noise texture over the layer (smoke, clouds, animated backgrounds; apply to a solid)", [
+    fx!("fractal", ["turbulentnoise", "vrfractalnoise", "fractalnoise", "clouds", "noisetexture"], Native, "generate", "Fractal noise texture over the layer (smoke, clouds, animated backgrounds; apply to a solid)", [
         p!("scale", Num, N(240.0), 1.0, 10000.0, U::Px, "Noise size"),
         p!("complexity", Num, N(5.0), 1.0, 10.0, U::None, "Detail octaves"),
         p!("contrast", Num, N(1.0), 0.0, 10.0, U::None, "Contrast"),
@@ -1066,7 +1073,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("phase", Vec2, V(0.0, 0.0), -INF, INF, U::None, "Scroll the tiles (px)"),
     ]),
     // ---- keying
-    fx!("chromakey", ["greenscreen", "keylight", "key"], Native, "keying", "Remove a key color (green screen)", [
+    fx!("chromakey", ["colorkey", "greenscreen", "keylight", "key"], Native, "keying", "Remove a key color (green screen)", [
         p!("color", Color, C("#00ff00"), -INF, INF, U::None, "Key color"),
         p!("similarity", Num, N(0.35), 0.0, 1.0, U::Frac, "Tolerance"),
         p!("smooth", Num, N(0.12), 0.0, 1.0, U::Frac, "Edge softness"),
@@ -1130,7 +1137,8 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("width", Num, N(40.0), 1.0, 5000.0, U::Px, "Stripe width"),
         p!("feather", Num, N(0.0), 0.0, 500.0, U::Px, "Edge feather"),
     ]),
-    fx!("gradientwipe", ["lumawipefx"], Native, "transition", "Gradient wipe: dark areas disappear first (by the layer's own luminance)", [
+    fx!("gradientwipe", ["imagewipe", "ccimagewipe", "lumawipefx"], Native, "transition", "Gradient wipe: dark areas disappear first (by the layer's own luminance)", [
+        ps!("map", Str, S(""), "Gradient layer (id or name; empty = this layer's own brightness): After Effects' Gradient Wipe / CC Image Wipe layer", ["gradient"]),
         p!("completion", Num, N(0.0), 0.0, 100.0, U::Pct, "Transition completion %"),
         p!("soft", Num, N(0.1), 0.0, 1.0, U::Frac, "Softness"),
         ps!("invert", Bool, B(false), "Bright areas first"),
@@ -1272,7 +1280,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("size", Num, N(1.0), 1.0, 500.0, U::Px, "Grain size px"),
         ps!("animated", Bool, B(true), "New noise every frame"),
     ]),
-    fx!("removegrain", ["degrain", "reducegrain"], Native, "noise", "Remove Grain: edge-preserving noise reduction on the picture", [
+    fx!("removegrain", ["vrdenoise", "degrain", "reducegrain"], Native, "noise", "Remove Grain: edge-preserving noise reduction on the picture", [
         p!("strength", Num, N(0.5), 0.0, 1.0, U::Frac, "Strength"),
         p!("radius", Num, N(2.5), 0.5, 20.0, U::Px, "Radius px"),
     ]),
@@ -1284,6 +1292,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("alpha", Num, N(0.0), 0.0, 500.0, U::Px, "Alpha blur px"),
     ]),
     fx!("compoundblur", ["variableblur"], Native, "blur", "Compound Blur: blur that grows with the layer's own brightness (or inverted)", [
+        ps!("map", Str, S(""), "Blur layer (id or name; empty = this layer's own brightness)", ["blurlayer"]),
         p!("max", Num, N(20.0), 0.0, 500.0, U::Px, "Maximum blur px", ["maxblur"]),
         ps!("invert", Bool, B(false), "Blur the dark parts instead"),
     ]),
@@ -1372,6 +1381,7 @@ pub static EFFECTS: &[EffectDef] = &[
         ps!("mode", Enum(&["rigid", "similar"]), S("rigid"), "Rigid keeps shapes; similar lets parts scale", ["stiffness"]),
     ]),
     fx!("displacemap", ["displacementmap", "displacement"], Native, "distort", "Displacement: shifts pixels by the layer's own brightness or channel, or by fractal noise (heat haze, glass, glitches)", [
+        ps!("map", Str, S(""), "Displacement map layer (id or name; empty = this layer itself), read where it sits in the comp", ["maplayer"]),
         ps!("by", Enum(&["luma", "red", "green", "blue", "alpha", "noise"]), S("luma"), "Displace by"),
         p!("h", Num, N(20.0), -1e4, 1e4, U::Px, "Maximum horizontal shift px", ["maxh", "horizontal"]),
         p!("v", Num, N(20.0), -1e4, 1e4, U::Px, "Maximum vertical shift px", ["maxv", "vertical"]),
@@ -1428,7 +1438,7 @@ pub static EFFECTS: &[EffectDef] = &[
         p!("depth", Num, N(0.7), 0.0, 1.0, U::Frac, "Depth variation"),
         ps!("seed", Num, N(1.0), "Random seed"),
     ]),
-    fx!("bubbles", ["ccbubbles"], Native, "generate", "Bubbles: rising, wobbling bubbles over the layer", [
+    fx!("bubbles", ["foam", "ccfoam", "ccbubbles"], Native, "generate", "Bubbles: rising, wobbling bubbles over the layer", [
         p!("amount", Num, N(60.0), 0.0, 5000.0, U::None, "Bubbles"),
         p!("speed", Num, N(120.0), 0.0, 1e5, U::Px, "Rise speed px/s"),
         p!("size", Num, N(24.0), 1.0, 2000.0, U::Px, "Size px"),
@@ -1620,6 +1630,7 @@ pub static EFFECTS: &[EffectDef] = &[
         ps!("animated", Bool, B(true), "New scatter every frame"),
     ]),
     fx!("glass", ["ccglass", "glassbump"], Native, "stylize", "Glass: a bumpy glass surface from the layer's own brightness, with refraction and light", [
+        ps!("map", Str, S(""), "Bump layer (id or name; empty = this layer's own brightness)", ["bumpmap"]),
         p!("height", Num, N(1.0), 0.0, 10.0, U::None, "Bump height"),
         p!("soft", Num, N(6.0), 0.0, 200.0, U::Px, "Bump softness px", ["softness"]),
         p!("displace", Num, N(10.0), 0.0, 500.0, U::Px, "Refraction px", ["displacement"]),
@@ -1720,6 +1731,531 @@ pub static EFFECTS: &[EffectDef] = &[
     fx!("point", ["pointcontrol"], Native, "control", "Point Control: a point for expressions", [p!("value", Vec2, Center, -INF, INF, U::Px, "Point", ["point"])]),
     fx!("dropdown", ["dropdowncontrol", "menucontrol"], Native, "control", "Dropdown Menu Control: a choice (1, 2, 3 ...) for expressions", [p!("value", Num, N(1.0), 1.0, 100.0, U::None, "Menu item number", ["menu"]), ps!("options", Str, S("One,Two,Three"), "Item names")]),
     fx!("layercontrol", [], Native, "control", "Layer Control: a layer for expressions", [ps!("layer", Str, S(""), "Layer id or name")]),
+    // ---- After Effects 1.6: the rest of the effects menu
+    // blur & sharpen
+    fx!("radialfastblur", ["ccradialfastblur", "fastradialblur"], Native, "blur", "Radial Fast Blur: streaks from a center (bright streaks for light bursts, dark for shadows)", [
+        p!("center", Vec2, Center, -INF, INF, U::Px, "Center (comp px)"),
+        p!("amount", Num, N(50.0), 0.0, 100.0, U::Pct, "Streak length %"),
+        ps!("zoom", Enum(&["standard", "brightest", "darkest"]), S("standard"), "Standard averages; brightest keeps the light streaks; darkest the dark ones"),
+    ]),
+    fx!("reduceflicker", ["reduceinterlaceflicker", "interlaceflicker"], Native, "blur", "Reduce Interlace Flicker: a soft vertical blur that calms thin horizontal lines", [
+        p!("softness", Num, N(1.0), 0.0, 20.0, U::Px, "Softness px"),
+    ]),
+    fx!("deblur", ["camerashakedeblur", "shakedeblur", "motiondeblur"], Native, "blur", "Camera-Shake Deblur (directional): sharpens along the direction a shaky camera smeared the frame", [
+        p!("amount", Num, N(1.0), 0.0, 5.0, U::None, "Sharpening amount"),
+        p!("radius", Num, N(4.0), 0.5, 50.0, U::Px, "Blur length px it undoes"),
+        p!("angle", Num, N(0.0), -INF, INF, U::Deg, "Blur direction"),
+    ]),
+    // channel
+    fx!("blend", ["blendfx", "blendlayers"], Native, "channel", "Blend: mixes another layer into this one (crossfade, color only, tint only, darken, lighten)", [
+        ps!("with", Str, S(""), "The other layer (id or name)", ["source"]),
+        ps!("mode", Enum(&["crossfade", "coloronly", "tintonly", "darken", "lighten"]), S("crossfade"), "How it mixes"),
+        p!("amount", Num, N(0.5), 0.0, 1.0, U::Frac, "Blend with original (0 = original)", ["blendwithoriginal"]),
+    ]),
+    fx!("calculations", ["calc", "calculationsfx"], Native, "channel", "Calculations: combines a channel of this layer with a channel of another layer by a blend mode", [
+        ps!("with", Str, S(""), "Second layer (id or name; empty = itself)", ["second"]),
+        ps!("input", Enum(&["rgba", "gray", "red", "green", "blue", "alpha"]), S("rgba"), "Input channel"),
+        ps!("second", Enum(&["rgba", "gray", "red", "green", "blue", "alpha"]), S("rgba"), "Second layer channel", ["secondchannel"]),
+        ps!("mode", Enum(BLEND_MODES), S("multiply"), "Blending mode"),
+        p!("opacity", Num, N(1.0), 0.0, 1.0, U::Frac, "Second layer opacity"),
+        ps!("invert", Bool, B(false), "Invert the input"),
+        ps!("invertSecond", Bool, B(false), "Invert the second layer"),
+        ps!("preserve", Bool, B(true), "Preserve transparency"),
+    ]),
+    fx!("channelcombiner", ["channelcombine", "combiner"], Native, "channel", "Channel Combiner: converts between RGB, HLS and YUV, or puts one channel into all", [
+        ps!("from", Enum(&["rgbtohls", "hlstorgb", "rgbtoyuv", "yuvtorgb", "lightness", "hue", "saturation", "red", "green", "blue", "alpha", "max", "min"]), S("lightness"), "Conversion / source"),
+        ps!("to", Enum(&["all", "red", "green", "blue", "alpha"]), S("all"), "Target channel for a single source"),
+        ps!("invert", Bool, B(false), "Invert"),
+    ]),
+    fx!("compoundarithmetic", ["comparith", "compoundmath"], Native, "channel", "Compound Arithmetic: combines this layer with another layer pixel by pixel (add, difference, and, xor ...)", [
+        ps!("with", Str, S(""), "Second layer (id or name)", ["second"]),
+        ps!("op", Enum(&["copy", "add", "subtract", "multiply", "difference", "and", "or", "xor", "lighten", "darken", "min", "max", "screen", "overlay", "hardlight"]), S("add"), "Operator", ["operator"]),
+        ps!("channels", Enum(&["rgb", "argb", "alpha"]), S("rgb"), "Channels it works on"),
+        p!("amount", Num, N(1.0), 0.0, 1.0, U::Frac, "Blend with original"),
+    ]),
+    fx!("setmatte", ["setmattefx", "mattefrom"], Native, "channel", "Set Matte: takes this layer's transparency from a channel of another layer (or itself)", [
+        ps!("from", Str, S(""), "Layer to take the matte from (empty = this layer)", ["source"]),
+        ps!("channel", Enum(&["alpha", "luma", "red", "green", "blue", "hue", "lightness", "saturation", "full", "off"]), S("luma"), "Use for matte"),
+        ps!("invert", Bool, B(false), "Invert matte"),
+        ps!("premultiply", Bool, B(true), "Premultiply the matte layer"),
+    ]),
+    fx!("cccomposite", ["composite", "originalover"], Native, "channel", "CC Composite: puts the layer as it was before its effects back over the result (by a blend mode)", [
+        p!("opacity", Num, N(1.0), 0.0, 1.0, U::Frac, "Opacity of the original"),
+        ps!("mode", Enum(BLEND_MODES), S("normal"), "Composite original mode"),
+        ps!("rgbOnly", Bool, B(false), "RGB only (keep the result's transparency)"),
+    ]),
+    // color correction / utility
+    fx!("neutralizer", ["colorneutralizer", "ccneutralizer", "cccolorneutralizer"], Native, "color", "Color Neutralizer: removes color casts separately in the shadows, midtones and highlights", [
+        p!("shadows", Color, C("#000000"), -INF, INF, U::None, "Shadow color to neutralize", ["shadowsunbalance"]),
+        p!("midtones", Color, C("#808080"), -INF, INF, U::None, "Midtone color to neutralize", ["midtonesunbalance"]),
+        p!("highlights", Color, C("#ffffff"), -INF, INF, U::None, "Highlight color to neutralize", ["highlightsunbalance"]),
+        p!("amount", Num, N(1.0), 0.0, 1.0, U::Frac, "Strength"),
+    ]),
+    fx!("coloroffset", ["cccoloroffset", "channelcycle"], Native, "color", "Color Offset: cycles each channel by a phase (psychedelic color cycling; animate the phases)", [
+        p!("red", Num, N(0.0), -INF, INF, U::Deg, "Red phase", ["redphase"]),
+        p!("green", Num, N(0.0), -INF, INF, U::Deg, "Green phase", ["greenphase"]),
+        p!("blue", Num, N(0.0), -INF, INF, U::Deg, "Blue phase", ["bluephase"]),
+    ]),
+    fx!("kernel", ["cckernel", "convolve", "convolution", "convolutionkernel"], Native, "color", "Kernel: a 3x3 convolution (sharpen, emboss, edge and custom filters)", [
+        ps!("matrix", Str, S("0 -1 0 -1 5 -1 0 -1 0"), "Nine numbers row by row", ["kernel"]),
+        p!("scale", Num, N(1.0), -100.0, 100.0, U::None, "Divide the sum by"),
+        p!("offset", Num, N(0.0), -1.0, 1.0, U::None, "Add to the result (0..1)"),
+        ps!("gray", Bool, B(false), "Grayscale result"),
+    ]),
+    fx!("hlsbalance", ["colorbalancehls", "colourbalancehls"], Native, "color", "Color Balance (HLS): hue, lightness and saturation offsets", [
+        p!("hue", Num, N(0.0), -INF, INF, U::Deg, "Hue shift"),
+        p!("lightness", Num, N(0.0), -100.0, 100.0, U::None, "Lightness"),
+        p!("saturation", Num, N(0.0), -100.0, 100.0, U::None, "Saturation"),
+    ]),
+    fx!("colorlink", ["colourlink", "matchcolor"], Native, "color", "Color Link: tints the layer with the average (or brightest, darkest...) color of another layer, so it sits in that shot", [
+        ps!("from", Str, S(""), "Source layer (id or name)", ["source"]),
+        ps!("sample", Enum(&["average", "median", "brightest", "darkest", "maxrgb", "minrgb"]), S("average"), "Sample"),
+        ps!("mode", Enum(BLEND_MODES), S("color"), "How the color is applied"),
+        p!("amount", Num, N(0.5), 0.0, 1.0, U::Frac, "Opacity of the color"),
+    ]),
+    fx!("colorstabilizer", ["colorstab", "brightnessstabilizer"], Native, "color", "Color Stabilizer: holds the brightness of a sample area at a set level (calms flicker and exposure drift)", [
+        p!("point", Vec2, Center, -INF, INF, U::Px, "Sample point (comp px)", ["sample"]),
+        p!("size", Num, N(40.0), 2.0, 4000.0, U::Px, "Sample size px"),
+        p!("level", Num, N(0.5), 0.0, 1.0, U::Frac, "Brightness to hold the sample at (from a good frame)"),
+        p!("amount", Num, N(1.0), 0.0, 1.0, U::Frac, "Strength"),
+    ]),
+    fx!("overbrights", ["ccoverbrights", "clipping", "showclipping"], Native, "utility", "Overbrights: shows clipped highlights (red) and crushed shadows (blue)", [
+        p!("threshold", Num, N(0.98), 0.5, 1.0, U::Frac, "Highlight level"),
+        p!("shadow", Num, N(0.02), 0.0, 0.5, U::Frac, "Shadow level"),
+    ]),
+    fx!("compander", ["compand", "compressexpand"], Native, "utility", "Compander: compresses the highlights and expands the shadows (or back) with a smooth curve", [
+        p!("compress", Num, N(1.0), 0.1, 10.0, U::None, "Highlight compression"),
+        p!("expand", Num, N(1.0), 0.1, 10.0, U::None, "Shadow expansion"),
+    ]),
+    // distort
+    fx!("bezierwarp", ["bezier", "bezierwarpfx"], Native, "distort", "Bezier Warp: bends the layer's edges along four curves (12 points, fractions of the layer: corner, tangent, tangent ... clockwise from top left)", [
+        ps!("points", Str, S("0,0 0.33,0 0.67,0 1,0 1,0.33 1,0.67 1,1 0.67,1 0.33,1 0,1 0,0.67 0,0.33"), "12 points x,y clockwise from the top-left vertex (vertex, tangent, tangent, vertex ...)", ["pts"]),
+        p!("bend", Vec2, V(0.0, 0.0), -INF, INF, U::Frac, "Adds a bow to the top/bottom (x) and sides (y) without editing points (animatable)"),
+    ]),
+    fx!("meshwarp", ["mesh", "gridwarp"], Native, "distort", "Mesh Warp: a grid over the layer whose points you move (smooth bending of faces and objects)", [
+        ps!("rows", Num, N(4.0), "Rows (1-20)"),
+        ps!("cols", Num, N(4.0), "Columns (1-20)", ["columns"]),
+        ps!("moves", Str, S(""), "Point moves 'col,row:dx,dy ...' in comp px (0,0 is the top-left point)", ["offsets"]),
+        p!("amount", Num, N(1.0), -5.0, 5.0, U::None, "Scale of every move (animate 0 -> 1)"),
+    ]),
+    fx!("bendit", ["ccbendit", "bend"], Native, "distort", "Bend It: bends the layer between two points like a flexible strip", [
+        p!("bend", Num, N(30.0), -INF, INF, U::Deg, "Bend amount"),
+        p!("start", Vec2, V(0.5, 0.0), -INF, INF, U::Frac, "Start (fraction of the layer)"),
+        p!("end", Vec2, V(0.5, 1.0), -INF, INF, U::Frac, "End (fraction of the layer)"),
+    ]),
+    fx!("bender", ["ccbender"], Native, "distort", "Bender: bends the layer from a base toward its top, with styles", [
+        p!("amount", Num, N(30.0), -100.0, 100.0, U::None, "Amount"),
+        p!("top", Vec2, V(0.5, 0.0), -INF, INF, U::Frac, "Top (fraction of the layer)"),
+        p!("base", Vec2, V(0.5, 1.0), -INF, INF, U::Frac, "Base (fraction of the layer)"),
+        ps!("style", Enum(&["bend", "marilyn", "sharp", "boxer"]), S("bend"), "Style"),
+    ]),
+    fx!("blobbylize", ["ccblobbylize", "blobs", "liquidmetal"], Native, "distort", "Blobbylize: turns the layer into lit liquid blobs (chrome, slime, molten metal)", [
+        p!("softness", Num, N(12.0), 0.5, 200.0, U::Px, "Blob softness px"),
+        p!("cutAway", Num, N(0.3), 0.0, 1.0, U::Frac, "Cut away (thinner blobs)", ["cutaway"]),
+        p!("light", Num, N(1.0), 0.0, 3.0, U::None, "Light intensity"),
+        p!("angle", Num, N(-45.0), -INF, INF, U::Deg, "Light direction"),
+        p!("refraction", Num, N(8.0), 0.0, 200.0, U::Px, "Refraction px"),
+    ]),
+    fx!("griddler", ["ccgriddler"], Native, "distort", "Griddler: cuts the layer into tiles that each scale and turn", [
+        p!("scaleX", Num, N(100.0), 0.0, 400.0, U::Pct, "Horizontal scale %", ["horizontalscale"]),
+        p!("scaleY", Num, N(100.0), 0.0, 400.0, U::Pct, "Vertical scale %", ["verticalscale"]),
+        p!("size", Num, N(60.0), 2.0, 2000.0, U::Px, "Tile size px", ["tilesize"]),
+        p!("rotation", Num, N(0.0), -INF, INF, U::Deg, "Tile rotation"),
+        ps!("cut", Bool, B(true), "Cut tiles (gaps between them)"),
+    ]),
+    fx!("ripplepulse", ["ccripplepulse", "pulsering"], Native, "distort", "Ripple Pulse: one ripple ring travels out from a center (keyframe level for each pulse)", [
+        p!("center", Vec2, Center, -INF, INF, U::Px, "Center (comp px)"),
+        p!("level", Num, N(0.0), 0.0, 100.0, U::Pct, "Pulse position % (animate 0 -> 100)", ["pulselevel"]),
+        p!("amplitude", Num, N(20.0), -500.0, 500.0, U::Px, "Amplitude px"),
+        p!("width", Num, N(60.0), 1.0, 2000.0, U::Px, "Ring width px"),
+        p!("reach", Num, N(1200.0), 10.0, 1e5, U::Px, "Distance the ring travels px"),
+    ]),
+    fx!("slant", ["ccslant", "italicize"], Native, "distort", "Slant: slants the layer from a floor line (italic, motion, lean)", [
+        p!("slant", Num, N(15.0), -80.0, 80.0, U::Deg, "Slant"),
+        p!("floor", Num, N(1.0), -INF, INF, U::Frac, "Floor (fraction of the layer height that stays put)"),
+        ps!("stretch", Bool, B(false), "Stretch to keep the height"),
+    ]),
+    fx!("smear", ["ccsmear", "smearfx", "pull"], Native, "distort", "Smear: pulls the image from one point toward another (stretchy, gooey moves)", [
+        p!("from", Vec2, V(860.0, 540.0), -INF, INF, U::Px, "From (comp px)"),
+        p!("to", Vec2, V(1060.0, 540.0), -INF, INF, U::Px, "To (comp px)"),
+        p!("reach", Num, N(100.0), 0.0, 100.0, U::Pct, "Reach %"),
+        p!("radius", Num, N(150.0), 1.0, 1e5, U::Px, "Radius px"),
+    ]),
+    fx!("liquify", ["liquifyfx", "pushwarp", "forwardwarp"], Native, "distort", "Liquify: brush-like distortions as a list of strokes: push, twirl, pucker, bloat, turbulence, shift, reflect (animate amount)", [
+        ps!("strokes", Str, S(""), "Strokes ';'-separated: 'push x,y dx,dy r' | 'twirl x,y deg r' | 'pucker x,y amount r' | 'bloat x,y amount r' | 'turbulence x,y amount r' | 'shift x,y dx,dy r' | 'reflect x,y deg r' (comp px)", ["ops", "brush"]),
+        p!("amount", Num, N(100.0), -500.0, 500.0, U::Pct, "Distortion percentage (animate it)", ["distortion", "percentage"]),
+        p!("evolution", Num, N(0.0), -INF, INF, U::None, "Turbulence evolution (animate for motion)"),
+    ]),
+    fx!("rollingshutter", ["rollingshutterrepair", "rsrepair", "jello"], Native, "distort", "Rolling Shutter Repair (manual): unskews a fast pan or tilt by the camera's speed and the sensor's scan time", [
+        p!("speedX", Num, N(0.0), -1e5, 1e5, U::Px, "Pan speed px per second (keyframe it with the move)"),
+        p!("speedY", Num, N(0.0), -1e5, 1e5, U::Px, "Tilt speed px per second"),
+        p!("scan", Num, N(0.025), 0.0, 0.1, U::Sec, "Sensor scan time s (top to bottom)", ["rate"]),
+    ]),
+    fx!("upscale", ["detailupscale", "detailpreservingupscale", "superres"], Native, "distort", "Detail-preserving Upscale: zooms the layer about its center with sharp, clean resampling", [
+        p!("scale", Num, N(150.0), 100.0, 1000.0, U::Pct, "Scale %"),
+        p!("detail", Num, N(0.5), 0.0, 3.0, U::None, "Detail (sharpening)"),
+        p!("noise", Num, N(0.2), 0.0, 1.0, U::Frac, "Reduce noise"),
+    ]),
+    fx!("basic3d", ["basic3dfx", "swivel"], Native, "perspective", "Basic 3D: swivels and tilts the layer in perspective, with a specular glint", [
+        p!("swivel", Num, N(0.0), -INF, INF, U::Deg, "Swivel (around the vertical)"),
+        p!("tilt", Num, N(0.0), -INF, INF, U::Deg, "Tilt (around the horizontal)"),
+        p!("distance", Num, N(0.0), -1000.0, 1e4, U::Px, "Distance to image px"),
+        ps!("glint", Bool, B(false), "Specular highlight", ["specular"]),
+    ]),
+    fx!("environment", ["ccenvironment", "envmap", "reflection"], Native, "perspective", "Environment: reflects another layer on this one as a chrome environment map, by its own bumps", [
+        ps!("map", Str, S(""), "Environment layer (id or name; empty = a studio gradient)", ["environment"]),
+        p!("amount", Num, N(0.7), 0.0, 1.0, U::Frac, "Reflection amount"),
+        p!("bump", Num, N(10.0), 0.0, 200.0, U::Px, "Bump softness px"),
+    ]),
+    // expression controls
+    fx!("point3d", ["3dpointcontrol", "pointcontrol3d", "3dpoint"], Native, "control", "3D Point Control: an x,y point and a z for expressions", [
+        p!("value", Vec2, Center, -INF, INF, U::Px, "Point", ["point"]),
+        p!("z", Num, N(0.0), -INF, INF, U::Px, "Z"),
+    ]),
+    // generate
+    fx!("audiospectrum", ["spectrum", "spectrumfx", "visualizer", "equalizer", "audiobars"], Native, "generate", "Audio Spectrum: bars, lines or dots that dance with a layer's sound (along a line or a circle)", [
+        ps!("audio", Str, S(""), "Audio layer or media (id or name); its sound is measured the first time", ["audiolayer", "sound"]),
+        ps!("shape", Enum(&["line", "circle"]), S("line"), "Along a line (start -> end) or around a circle"),
+        p!("start", Vec2, V(360.0, 760.0), -INF, INF, U::Px, "Start point (comp px)", ["startpoint"]),
+        p!("end", Vec2, V(1560.0, 760.0), -INF, INF, U::Px, "End point (comp px)", ["endpoint"]),
+        p!("center", Vec2, Center, -INF, INF, U::Px, "Circle center (comp px)"),
+        p!("radius", Num, N(260.0), 1.0, 1e5, U::Px, "Circle radius px"),
+        ps!("bands", Num, N(48.0), "Frequency bands (4-256)"),
+        p!("startFreq", Num, N(30.0), 20.0, 20000.0, U::Hz, "Start frequency"),
+        p!("endFreq", Num, N(8000.0), 20.0, 20000.0, U::Hz, "End frequency"),
+        p!("height", Num, N(300.0), 0.0, 1e4, U::Px, "Maximum height px", ["maxheight"]),
+        p!("avg", Num, N(0.09), 0.0, 2.0, U::Sec, "Audio duration averaged s (smoother bars)", ["duration"]),
+        p!("thickness", Num, N(10.0), 0.5, 500.0, U::Px, "Bar thickness px"),
+        p!("soft", Num, N(0.0), 0.0, 1.0, U::Frac, "Softness", ["softness"]),
+        p!("color", Color, C("#ffffff"), -INF, INF, U::None, "Inside color", ["insidecolor"]),
+        p!("color2", Color, C("#3fd0ff"), -INF, INF, U::None, "Outside color (tips)", ["outsidecolor"]),
+        ps!("display", Enum(&["bars", "lines", "dots"]), S("bars"), "Display: digital bars, analog lines or dots"),
+        ps!("side", Enum(&["a", "b", "ab"]), S("a"), "Side the bars grow to (ab = both, mirrored)"),
+        ps!("paint", Enum(&["over", "replace"]), S("replace"), "Over the layer, or replace it"),
+    ]),
+    fx!("audiowaveform", ["waveform", "oscilloscope", "audiowave", "waveformfx"], Native, "generate", "Audio Waveform: a layer's sound drawn as a moving waveform (oscilloscope lines, podcast waves)", [
+        ps!("audio", Str, S(""), "Audio layer or media (id or name)", ["audiolayer", "sound"]),
+        ps!("shape", Enum(&["line", "circle"]), S("line"), "Along a line or around a circle"),
+        p!("start", Vec2, V(360.0, 540.0), -INF, INF, U::Px, "Start point (comp px)"),
+        p!("end", Vec2, V(1560.0, 540.0), -INF, INF, U::Px, "End point (comp px)"),
+        p!("center", Vec2, Center, -INF, INF, U::Px, "Circle center (comp px)"),
+        p!("radius", Num, N(260.0), 1.0, 1e5, U::Px, "Circle radius px"),
+        ps!("samples", Num, N(200.0), "Displayed samples (8-2000)"),
+        p!("span", Num, N(0.4), 0.01, 10.0, U::Sec, "Audio shown s", ["duration"]),
+        p!("height", Num, N(200.0), 0.0, 1e4, U::Px, "Maximum height px"),
+        p!("thickness", Num, N(4.0), 0.5, 200.0, U::Px, "Thickness px"),
+        p!("color", Color, C("#ffffff"), -INF, INF, U::None, "Color"),
+        ps!("display", Enum(&["lines", "bars", "dots"]), S("lines"), "Display"),
+        ps!("paint", Enum(&["over", "replace"]), S("replace"), "Over the layer, or replace it"),
+    ]),
+    fx!("gluegun", ["ccgluegun", "gelstroke"], Native, "generate", "Glue Gun: a glossy gel stroke drawn from start to end (animate length)", [
+        p!("start", Vec2, V(400.0, 540.0), -INF, INF, U::Px, "Start (comp px)"),
+        p!("end", Vec2, V(1520.0, 540.0), -INF, INF, U::Px, "End (comp px)"),
+        p!("length", Num, N(100.0), 0.0, 100.0, U::Pct, "Stroke length %"),
+        p!("size", Num, N(40.0), 1.0, 2000.0, U::Px, "Brush size px"),
+        p!("wiggle", Num, N(20.0), 0.0, 1000.0, U::Px, "Wiggle px"),
+        p!("color", Color, C("#7fd4ff"), -INF, INF, U::None, "Color"),
+        p!("reflection", Num, N(0.8), 0.0, 2.0, U::None, "Reflection"),
+    ]),
+    fx!("threads", ["ccthreads", "weave", "fabric"], Native, "generate", "Threads: a woven fabric of threads colored by the layer", [
+        p!("width", Num, N(24.0), 2.0, 1000.0, U::Px, "Thread spacing px"),
+        p!("overlaps", Num, N(2.0), 1.0, 8.0, U::None, "Overlaps"),
+        p!("angle", Num, N(0.0), -INF, INF, U::Deg, "Direction"),
+        p!("coverage", Num, N(0.9), 0.1, 1.0, U::Frac, "Coverage"),
+        p!("shadow", Num, N(0.5), 0.0, 1.0, U::Frac, "Shadowing"),
+    ]),
+    fx!("ellipse", ["ellipsefx", "ovalfx"], Native, "generate", "Ellipse: an ellipse ring with soft inside and outside edges", [
+        p!("center", Vec2, Center, -INF, INF, U::Px, "Center (comp px)"),
+        p!("width", Num, N(600.0), 0.0, 1e5, U::Px, "Width px"),
+        p!("height", Num, N(400.0), 0.0, 1e5, U::Px, "Height px"),
+        p!("thickness", Num, N(20.0), 0.0, 1e5, U::Px, "Thickness px (0 = filled)"),
+        p!("softIn", Num, N(2.0), 0.0, 1000.0, U::Px, "Inside softness px", ["softnessinside"]),
+        p!("softOut", Num, N(2.0), 0.0, 1000.0, U::Px, "Outside softness px", ["softnessoutside"]),
+        p!("color", Color, C("#ffffff"), -INF, INF, U::None, "Inside color", ["insidecolor"]),
+        p!("color2", Color, C("#ffffff"), -INF, INF, U::None, "Outside color", ["outsidecolor"]),
+        ps!("paint", Enum(&["over", "replace"]), S("over"), "Over the layer, or replace it"),
+    ]),
+    fx!("eyedropperfill", ["eyedropper", "samplefill", "pickfill"], Native, "generate", "Eyedropper Fill: fills the layer with a color sampled from it (average, brightest ...)", [
+        p!("point", Vec2, Center, -INF, INF, U::Px, "Sample point (comp px)"),
+        p!("radius", Num, N(20.0), 0.0, 4000.0, U::Px, "Sample radius px"),
+        ps!("sample", Enum(&["average", "brightest", "darkest", "point"]), S("average"), "Sample"),
+        p!("amount", Num, N(1.0), 0.0, 1.0, U::Frac, "Blend with original"),
+    ]),
+    fx!("mandelbrot", ["fractalset", "julia", "juliaset", "fractalfx"], Native, "generate", "Fractal: Mandelbrot and Julia sets (infinite zooms, psychedelic backgrounds)", [
+        ps!("set", Enum(&["mandelbrot", "julia", "burningship"]), S("mandelbrot"), "Set"),
+        p!("center", Vec2, V(-0.745, 0.11), -INF, INF, U::None, "Center in the plane"),
+        p!("zoom", Num, N(1.0), 0.01, 1e12, U::None, "Magnification (animate exponentially for a dive)", ["magnification"]),
+        p!("c", Vec2, V(-0.8, 0.156), -INF, INF, U::None, "Julia constant"),
+        ps!("iterations", Num, N(160.0), "Iterations (16-2000)"),
+        p!("cycle", Num, N(1.0), 0.01, 100.0, U::None, "Color cycles"),
+        p!("offset", Num, N(0.0), -INF, INF, U::None, "Color offset (animate to cycle colors)"),
+        p!("color", Color, C("#0a0f2c"), -INF, INF, U::None, "Palette start"),
+        p!("color2", Color, C("#ffb000"), -INF, INF, U::None, "Palette end"),
+        ps!("paint", Enum(&["over", "replace"]), S("replace"), "Over the layer, or replace it"),
+    ]),
+    fx!("paintbucket", ["bucket", "floodfill", "fillbucket"], Native, "generate", "Paint Bucket: floods a color into the area around a point (coloring line art, filling shapes)", [
+        p!("point", Vec2, Center, -INF, INF, U::Px, "Fill point (comp px)"),
+        p!("tolerance", Num, N(10.0), 0.0, 100.0, U::Pct, "Tolerance %"),
+        p!("color", Color, C("#ff3b30"), -INF, INF, U::None, "Color"),
+        p!("feather", Num, N(1.0), 0.0, 100.0, U::Px, "Feather px"),
+        ps!("by", Enum(&["rgb", "luma", "alpha"]), S("rgb"), "Compare by"),
+        ps!("paint", Enum(&["over", "replace", "fillonly"]), S("over"), "Over the layer, replace it, or the fill alone"),
+    ]),
+    fx!("scribble", ["scribblefx", "scribblefill", "doodle"], Native, "generate", "Scribble: fills the layer's shape with hand-drawn zigzag strokes that jitter (doodle titles, marker fills)", [
+        p!("angle", Num, N(45.0), -INF, INF, U::Deg, "Stroke angle"),
+        p!("width", Num, N(6.0), 0.5, 200.0, U::Px, "Stroke width px"),
+        p!("spacing", Num, N(12.0), 1.0, 500.0, U::Px, "Spacing px"),
+        p!("wiggle", Num, N(3.0), 0.0, 100.0, U::Px, "Wiggle px"),
+        p!("speed", Num, N(4.0), 0.0, 60.0, U::Hz, "Wiggles per second (0 = still)", ["wigglespeed"]),
+        p!("start", Num, N(0.0), 0.0, 100.0, U::Pct, "Start %"),
+        p!("end", Num, N(100.0), 0.0, 100.0, U::Pct, "End % (animate for a draw-on)"),
+        p!("color", Color, C("#ffffff"), -INF, INF, U::None, "Color"),
+        ps!("paint", Enum(&["replace", "over", "reveal"]), S("replace"), "Strokes alone, over the layer, or revealing the layer"),
+    ]),
+    fx!("brushwriteon", ["write-on", "paintwriteon", "brushstroke"], Native, "generate", "Write-on: paints a stroke along the path the (keyframed) brush position takes over time", [
+        p!("brush", Vec2, Center, -INF, INF, U::Px, "Brush position (keyframe it along the path)", ["brushposition"]),
+        p!("size", Num, N(16.0), 0.5, 2000.0, U::Px, "Brush size px"),
+        p!("hardness", Num, N(0.8), 0.0, 1.0, U::Frac, "Brush hardness"),
+        p!("color", Color, C("#ffffff"), -INF, INF, U::None, "Color"),
+        p!("life", Num, N(0.0), 0.0, 600.0, U::Sec, "Stroke time span s (0 = keeps everything)", ["strokelength", "timespan"]),
+        ps!("paint", Enum(&["over", "replace", "reveal"]), S("replace"), "Paint style: on the layer, alone, or revealing the layer"),
+    ]),
+    // simulation
+    fx!("shatter", ["shatterfx", "explode", "explosion"], Native, "simulation", "Shatter: breaks the layer into shards that fly apart with gravity and spin (animate time or progress)", [
+        ps!("pattern", Enum(&["glass", "squares", "bricks", "triangles"]), S("glass"), "Pattern"),
+        p!("size", Num, N(60.0), 4.0, 2000.0, U::Px, "Piece size px", ["repetitions"]),
+        p!("center", Vec2, Center, -INF, INF, U::Px, "Force center (comp px)", ["force"]),
+        p!("radius", Num, N(400.0), 1.0, 1e5, U::Px, "Force radius px"),
+        p!("strength", Num, N(900.0), -1e5, 1e5, U::Px, "Force strength px/s"),
+        p!("gravity", Num, N(900.0), -1e5, 1e5, U::Px, "Gravity px/s2"),
+        p!("spin", Num, N(360.0), -1e4, 1e4, U::Deg, "Rotation speed deg/s"),
+        p!("time", Num, N(-1.0), -1.0, 1e4, U::Sec, "Time since the break s (-1 = the layer's time)"),
+        p!("at", Num, N(0.0), 0.0, 1e4, U::Sec, "Break time (layer time s)"),
+        p!("depth", Num, N(0.6), 0.0, 1.0, U::Frac, "Shading of turning pieces"),
+    ]),
+    fx!("carddance", ["card dance", "cards", "cardgrid"], Native, "simulation", "Card Dance: a grid of cards that move, turn and scale by a gradient layer's brightness (or the layer's own)", [
+        ps!("rows", Num, N(10.0), "Rows (1-60)"),
+        ps!("cols", Num, N(16.0), "Columns (1-60)", ["columns"]),
+        ps!("map", Str, S(""), "Gradient layer (id or name; empty = this layer's brightness)", ["gradient"]),
+        p!("x", Num, N(0.0), -1e5, 1e5, U::Px, "X position x map", ["xposition"]),
+        p!("y", Num, N(0.0), -1e5, 1e5, U::Px, "Y position x map", ["yposition"]),
+        p!("z", Num, N(0.0), -1e5, 1e5, U::Px, "Z position x map", ["zposition"]),
+        p!("rotX", Num, N(0.0), -INF, INF, U::Deg, "X rotation x map", ["xrotation"]),
+        p!("rotY", Num, N(0.0), -INF, INF, U::Deg, "Y rotation x map", ["yrotation"]),
+        p!("rotZ", Num, N(0.0), -INF, INF, U::Deg, "Z rotation x map", ["zrotation"]),
+        p!("scale", Num, N(0.0), -10.0, 10.0, U::None, "Extra scale x map"),
+        p!("gap", Num, N(0.0), 0.0, 0.9, U::Frac, "Gap between cards"),
+        p!("shading", Num, N(0.5), 0.0, 1.0, U::Frac, "Shading of turned cards"),
+    ]),
+    fx!("caustics", ["causticsfx", "watercaustics", "underwater"], Native, "simulation", "Caustics: the layer seen through a moving water surface, with caustic light patterns", [
+        ps!("map", Str, S(""), "Water surface layer (id or name; empty = moving waves)", ["surface"]),
+        p!("scale", Num, N(160.0), 4.0, 1e5, U::Px, "Wave size px"),
+        p!("height", Num, N(0.6), 0.0, 4.0, U::None, "Wave height"),
+        p!("speed", Num, N(0.4), -20.0, 20.0, U::None, "Wave evolution per second"),
+        p!("refraction", Num, N(24.0), 0.0, 500.0, U::Px, "Refraction px"),
+        p!("caustics", Num, N(0.8), 0.0, 4.0, U::None, "Caustic strength", ["causticstrength"]),
+        p!("color", Color, C("#7fd8ff"), -INF, INF, U::None, "Surface color"),
+        p!("tint", Num, N(0.15), 0.0, 1.0, U::Frac, "Surface opacity"),
+    ]),
+    fx!("waveworld", ["wave world", "waterwaves", "wavesim"], Native, "simulation", "Wave World: water waves from one or two producers, as a height map (for displacement, caustics, card dance) or shaded water", [
+        p!("producer", Vec2, Center, -INF, INF, U::Px, "Producer 1 (comp px)", ["producer1"]),
+        p!("producer2", Vec2, V(-1.0, -1.0), -INF, INF, U::Px, "Producer 2 (comp px; -1,-1 = none)"),
+        p!("frequency", Num, N(1.0), 0.01, 30.0, U::Hz, "Waves per second"),
+        p!("speed", Num, N(300.0), 1.0, 1e5, U::Px, "Wave speed px/s"),
+        p!("damping", Num, N(0.002), 0.0, 0.1, U::None, "Damping per px"),
+        p!("amplitude", Num, N(1.0), 0.0, 10.0, U::None, "Amplitude"),
+        ps!("view", Enum(&["height", "shaded"]), S("height"), "Height map (gray) or shaded water"),
+        p!("color", Color, C("#1f6fbf"), -INF, INF, U::None, "Water color (shaded)"),
+    ]),
+    fx!("ballaction", ["ccballaction", "balls", "dotgrid"], Native, "simulation", "Ball Action: the layer as a grid of shaded balls that scatter and twist", [
+        p!("spacing", Num, N(16.0), 2.0, 500.0, U::Px, "Grid spacing px"),
+        p!("size", Num, N(0.9), 0.1, 3.0, U::None, "Ball size (of the spacing)"),
+        p!("scatter", Num, N(0.0), 0.0, 5000.0, U::Px, "Scatter px"),
+        p!("twist", Num, N(0.0), -INF, INF, U::Deg, "Twist angle"),
+        p!("rotation", Num, N(0.0), -INF, INF, U::Deg, "Rotation around the center"),
+        p!("instability", Num, N(0.0), 0.0, 1.0, U::Frac, "Instability (jitter over time)"),
+    ]),
+    fx!("pixelpolly", ["ccpixelpolly", "polly", "breakapart"], Native, "simulation", "Pixel Polly: breaks the layer into polygons that fall away with gravity and spin", [
+        p!("force", Num, N(300.0), -1e4, 1e4, U::Px, "Force px/s from the center"),
+        p!("gravity", Num, N(600.0), -1e5, 1e5, U::Px, "Gravity px/s2"),
+        p!("spin", Num, N(120.0), -1e4, 1e4, U::Deg, "Spinning deg/s"),
+        p!("center", Vec2, Center, -INF, INF, U::Px, "Force center (comp px)"),
+        p!("random", Num, N(0.5), 0.0, 1.0, U::Frac, "Direction and speed randomness"),
+        p!("grid", Num, N(40.0), 4.0, 1000.0, U::Px, "Grid spacing px", ["gridspacing"]),
+        ps!("shape", Enum(&["triangles", "squares"]), S("triangles"), "Object"),
+        p!("at", Num, N(0.0), 0.0, 1e4, U::Sec, "Start time (layer time s)", ["starttime"]),
+    ]),
+    fx!("scatterize", ["ccscatterize", "disintegrate", "dissolveparticles"], Native, "simulation", "Scatterize: the layer dissolves into scattered dust (Thanos-style disintegration; animate amount)", [
+        p!("amount", Num, N(0.0), 0.0, 1000.0, U::Px, "Scatter amount px (animate 0 -> 400)", ["scatter"]),
+        p!("direction", Num, N(30.0), -INF, INF, U::Deg, "Drift direction"),
+        p!("twist", Num, N(0.0), -INF, INF, U::Deg, "Twist"),
+        p!("sweep", Num, N(0.0), 0.0, 1.0, U::Frac, "Sweep: grains leave from one side first (0 = all together)"),
+        p!("grain", Num, N(2.0), 1.0, 20.0, U::Px, "Grain size px"),
+    ]),
+    fx!("drizzle", ["ccdrizzle", "raindrops", "puddle"], Native, "simulation", "Drizzle: raindrops falling on water, rings rippling the layer", [
+        p!("rate", Num, N(10.0), 0.0, 500.0, U::None, "Drops per second", ["driprate"]),
+        p!("life", Num, N(1.5), 0.05, 30.0, U::Sec, "Ring life s", ["longevity"]),
+        p!("speed", Num, N(120.0), 1.0, 1e4, U::Px, "Ring spread px/s", ["spreading"]),
+        p!("height", Num, N(8.0), 0.0, 500.0, U::Px, "Displacement px", ["displacement"]),
+        p!("light", Num, N(0.5), 0.0, 3.0, U::None, "Light on the rings"),
+    ]),
+    fx!("hair", ["cchair", "fur", "grass"], Native, "simulation", "Hair: strands grow out of the layer (fur, grass, fuzzy type) and sway", [
+        p!("length", Num, N(40.0), 1.0, 2000.0, U::Px, "Length px"),
+        p!("thickness", Num, N(1.5), 0.2, 50.0, U::Px, "Thickness px"),
+        p!("density", Num, N(0.5), 0.01, 4.0, U::None, "Density"),
+        p!("weight", Num, N(0.3), -2.0, 2.0, U::None, "Weight (droop)"),
+        p!("wind", Num, N(0.3), 0.0, 3.0, U::None, "Sway"),
+        p!("angle", Num, N(-90.0), -INF, INF, U::Deg, "Growth direction (-90 = up)"),
+        ps!("paint", Enum(&["over", "replace"]), S("over"), "Over the layer, or strands alone"),
+    ]),
+    fx!("mercury", ["ccmrmercury", "mrmercury", "liquidblobs", "metaballs"], Native, "simulation", "Mr. Mercury: liquid metal blobs pour out of the layer and drip with gravity", [
+        p!("producer", Vec2, Center, -INF, INF, U::Px, "Producer (comp px)"),
+        p!("radius", Num, N(120.0), 0.0, 1e4, U::Px, "Producer radius px"),
+        p!("rate", Num, N(6.0), 0.0, 200.0, U::None, "Blobs per second", ["birthrate"]),
+        p!("life", Num, N(2.5), 0.1, 60.0, U::Sec, "Blob life s", ["longevity"]),
+        p!("velocity", Num, N(220.0), 0.0, 1e4, U::Px, "Velocity px/s"),
+        p!("gravity", Num, N(500.0), -1e5, 1e5, U::Px, "Gravity px/s2"),
+        p!("size", Num, N(36.0), 1.0, 2000.0, U::Px, "Blob size px", ["bloblsize"]),
+        p!("light", Num, N(1.0), 0.0, 3.0, U::None, "Light"),
+        ps!("paint", Enum(&["over", "replace"]), S("over"), "Over the layer, or blobs alone"),
+    ]),
+    // stylize
+    fx!("burnfilm", ["ccburnfilm", "filmburn", "burn"], Native, "stylize", "Burn Film: the layer burns away in glowing holes (animate burn 0 -> 100)", [
+        p!("burn", Num, N(0.0), 0.0, 100.0, U::Pct, "Burn %"),
+        p!("center", Vec2, Center, -INF, INF, U::Px, "Where it starts (comp px)"),
+        p!("scale", Num, N(220.0), 4.0, 1e5, U::Px, "Burn pattern size px"),
+        p!("edge", Num, N(0.06), 0.0, 0.5, U::Frac, "Glowing edge width"),
+        p!("color", Color, C("#ff7a18"), -INF, INF, U::None, "Edge color"),
+    ]),
+    fx!("coloremboss", ["colouremboss", "embosscolor"], Native, "stylize", "Color Emboss: emboss that keeps the layer's colors", [
+        p!("angle", Num, N(45.0), -INF, INF, U::Deg, "Direction"),
+        p!("relief", Num, N(2.0), 0.0, 50.0, U::Px, "Relief px"),
+        p!("contrast", Num, N(1.5), 0.0, 20.0, U::None, "Contrast"),
+    ]),
+    fx!("smoothie", ["ccmrsmoothie", "mrsmoothie", "colorsmear"], Native, "stylize", "Mr. Smoothie: remaps the layer's colors from the colors along a line through it (liquid psychedelic looks)", [
+        ps!("by", Enum(&["luma", "hue", "red", "green", "blue", "alpha"]), S("luma"), "Property that picks the color"),
+        p!("from", Vec2, V(0.1, 0.5), -INF, INF, U::Frac, "Sample line start (fraction of the layer)", ["pointa"]),
+        p!("to", Vec2, V(0.9, 0.5), -INF, INF, U::Frac, "Sample line end", ["pointb"]),
+        p!("phase", Num, N(0.0), -INF, INF, U::Deg, "Phase (animate to flow)"),
+        p!("amount", Num, N(1.0), 0.0, 1.0, U::Frac, "Blend with original"),
+    ]),
+    fx!("repetile", ["ccrepetile", "expandtile"], Native, "stylize", "RepeTile: grows the layer by repeating it out from its edges", [
+        p!("left", Num, N(0.0), 0.0, 1e4, U::Px, "Expand left px"),
+        p!("right", Num, N(0.0), 0.0, 1e4, U::Px, "Expand right px"),
+        p!("up", Num, N(0.0), 0.0, 1e4, U::Px, "Expand up px"),
+        p!("down", Num, N(0.0), 0.0, 1e4, U::Px, "Expand down px"),
+        ps!("tiling", Enum(&["repeat", "unfold", "brick"]), S("repeat"), "Tiling"),
+    ]),
+    fx!("texturize", ["texturizefx", "texture"], Native, "stylize", "Texturize: presses another layer's texture into this one as relief (paper, canvas, concrete)", [
+        ps!("map", Str, S(""), "Texture layer (id or name)", ["texture"]),
+        p!("angle", Num, N(135.0), -INF, INF, U::Deg, "Light direction"),
+        p!("contrast", Num, N(1.0), 0.0, 4.0, U::None, "Texture contrast"),
+        ps!("placement", Enum(&["tile", "center", "stretch"]), S("stretch"), "Placement (the texture is read where it sits in the comp; tile repeats it)"),
+    ]),
+    // keying & matte
+    fx!("diffkey", ["colordifferencekey", "colordiffkey", "colourdifferencekey"], Native, "keying", "Color Difference Key: a key by how much the key color channel stands above the others (blue/green screens with fine hair)", [
+        p!("color", Color, C("#00b140"), -INF, INF, U::None, "Key color"),
+        p!("black", Num, N(0.05), 0.0, 1.0, U::Frac, "Matte black point"),
+        p!("white", Num, N(0.45), 0.0, 1.0, U::Frac, "Matte white point"),
+        p!("gamma", Num, N(1.0), 0.1, 5.0, U::None, "Matte gamma"),
+        ps!("view", Enum(&["final", "matte"]), S("final"), "View"),
+    ]),
+    fx!("differencematte", ["diffmatte", "cleanplate", "differencekey"], Native, "keying", "Difference Matte: keys out what matches a clean plate layer (the same shot without the subject)", [
+        ps!("plate", Str, S(""), "Clean plate layer (id or name)", ["difference", "background"]),
+        p!("tolerance", Num, N(0.1), 0.0, 1.0, U::Frac, "Matching tolerance"),
+        p!("soft", Num, N(0.1), 0.0, 1.0, U::Frac, "Matching softness", ["softness"]),
+        p!("blur", Num, N(1.0), 0.0, 50.0, U::Px, "Blur before difference px"),
+    ]),
+    fx!("wireremoval", ["ccsimplewireremoval", "wireremove", "rigremoval"], Native, "keying", "Simple Wire Removal: paints out a thin line (a wire, a rig, a crack) between two points", [
+        p!("a", Vec2, V(400.0, 200.0), -INF, INF, U::Px, "Point A (comp px)", ["pointa"]),
+        p!("b", Vec2, V(1400.0, 300.0), -INF, INF, U::Px, "Point B (comp px)", ["pointb"]),
+        p!("thickness", Num, N(6.0), 0.5, 500.0, U::Px, "Thickness px"),
+        p!("slope", Num, N(0.5), 0.0, 1.0, U::Frac, "Edge feather"),
+    ]),
+    fx!("refinematte", ["refinesoftmatte", "refinehardmatte", "refineedge", "matterefine"], Native, "keying", "Refine Matte: smooths, feathers, chokes and contrasts the layer's edge and removes the old background's color from it", [
+        p!("smooth", Num, N(1.0), 0.0, 50.0, U::Px, "Smooth px"),
+        p!("feather", Num, N(1.0), 0.0, 100.0, U::Px, "Feather px"),
+        p!("choke", Num, N(0.0), -50.0, 50.0, U::Px, "Choke px (negative spreads)"),
+        p!("contrast", Num, N(0.0), 0.0, 1.0, U::Frac, "Contrast"),
+        p!("decontaminate", Num, N(1.0), 0.0, 1.0, U::Frac, "Decontaminate edge colors", ["decontam"]),
+    ]),
+    fx!("rotobrush", ["roto", "rotobrushfx", "segment", "subjectmatte"], Native, "keying", "Roto Brush (color-model): separates a subject from its background by sample strokes; best where the colors differ (link the points to tracked nulls to follow motion)", [
+        ps!("fg", Str, S(""), "Foreground strokes: points 'x,y x,y ...' in comp px on the subject"),
+        ps!("bg", Str, S(""), "Background strokes: points 'x,y ...' on the background"),
+        p!("radius", Num, N(12.0), 1.0, 500.0, U::Px, "Sample radius px around each point"),
+        p!("spatial", Num, N(0.3), 0.0, 1.0, U::Frac, "Weight of nearness to the strokes"),
+        p!("smooth", Num, N(2.0), 0.0, 50.0, U::Px, "Edge smoothing px"),
+        p!("feather", Num, N(1.0), 0.0, 100.0, U::Px, "Feather px"),
+        p!("shift", Num, N(0.0), -1.0, 1.0, U::Frac, "Shift edge (positive grows the subject)"),
+        ps!("view", Enum(&["final", "matte"]), S("final"), "View"),
+    ]),
+    fx!("contentfill", ["contentawarefill", "cafill", "removeobject", "inpaint", "objectremoval"], Native, "utility", "Content-Aware Fill: removes what's inside a mask (or the layer's transparent holes) and fills it from its surroundings", [
+        ps!("area", Str, S("m1"), "The area to fill: a mask expression (m1, m1+m2); track the mask to follow the object", ["fill", "fillarea"]),
+        ps!("method", Enum(&["edge", "surface", "object"]), S("surface"), "edge: smooth blend of the border; surface: plus the surface's grain; object: patches of nearby texture"),
+        p!("expand", Num, N(4.0), 0.0, 200.0, U::Px, "Grow the area px"),
+        p!("seed", Num, N(1.0), 0.0, 1e6, U::None, "Texture seed (object)"),
+    ]),
+    fx!("matchgrain", ["grainmatch", "match grain"], Native, "noise", "Match Grain: adds grain as strong as another layer's (so inserts match the plate)", [
+        ps!("from", Str, S(""), "Layer to match (id or name)", ["source"]),
+        p!("intensity", Num, N(1.0), 0.0, 5.0, U::None, "Intensity"),
+        p!("size", Num, N(1.0), 0.5, 10.0, U::Px, "Grain size px"),
+    ]),
+    // transitions
+    fx!("glasswipe", ["ccglasswipe"], Native, "transition", "Glass Wipe: a refracting glassy edge dissolves the layer (by its own brightness)", [
+        p!("completion", Num, N(0.0), 0.0, 100.0, U::Pct, "Transition completion %"),
+        p!("soft", Num, N(0.15), 0.0, 1.0, U::Frac, "Softness"),
+        p!("displace", Num, N(40.0), 0.0, 1000.0, U::Px, "Displacement px"),
+    ]),
+    fx!("radialscalewipe", ["ccradialscalewipe", "bulgewipe"], Native, "transition", "Radial Scale Wipe: a circle opens with a magnifying lens rim", [
+        p!("completion", Num, N(0.0), 0.0, 100.0, U::Pct, "Transition completion %"),
+        p!("center", Vec2, Center, -INF, INF, U::Px, "Center (comp px)"),
+        ps!("reverse", Bool, B(false), "Reverse (closes instead)"),
+    ]),
+    fx!("scalewipe", ["ccscalewipe", "stretchwipe"], Native, "transition", "Scale Wipe: the layer stretches out of view from one edge", [
+        p!("completion", Num, N(0.0), 0.0, 100.0, U::Pct, "Transition completion %", ["stretch"]),
+        p!("center", Vec2, Center, -INF, INF, U::Px, "Center (comp px)"),
+        p!("direction", Num, N(90.0), -INF, INF, U::Deg, "Direction"),
+    ]),
+    fx!("twister", ["cctwister", "twistwipe"], Native, "transition", "Twister: the layer twists like a ribbon and turns away", [
+        p!("completion", Num, N(0.0), 0.0, 100.0, U::Pct, "Transition completion %"),
+        p!("center", Vec2, Center, -INF, INF, U::Px, "Center (comp px)"),
+        p!("axis", Num, N(0.0), -INF, INF, U::Deg, "Axis angle"),
+        p!("backside", Color, C("#000000"), -INF, INF, U::None, "Backside color"),
+        ps!("shading", Bool, B(true), "Shading"),
+    ]),
+    fx!("warpomatic", ["ccwarpomatic", "warpwipe"], Native, "transition", "WarpoMatic: the layer warps through noise and dissolves away", [
+        p!("completion", Num, N(0.0), 0.0, 100.0, U::Pct, "Transition completion %"),
+        p!("warp", Num, N(60.0), 0.0, 2000.0, U::Px, "Warp amount px"),
+        p!("smoothness", Num, N(120.0), 4.0, 1e5, U::Px, "Noise size px"),
+        p!("soft", Num, N(0.1), 0.0, 1.0, U::Frac, "Edge softness"),
+    ]),
+    // time (evaluated by the compositor)
+    fx!("timewarp", ["timewarpfx", "retime"], Native, "time", "Timewarp: plays the layer at another speed, blending frames (slow motion inside precomps and effects stacks)", [
+        p!("speed", Num, N(50.0), -1000.0, 1000.0, U::Pct, "Speed % (animate for ramps)"),
+        ps!("method", Enum(&["blend", "frames"]), S("blend"), "Blend neighbouring frames, or whole frames"),
+    ]),
+    fx!("timedisplacement", ["timedisplace", "timeslice"], Native, "time", "Time Displacement: every pixel from another moment, picked by a map's brightness (slit-scan, melting time)", [
+        ps!("map", Str, S(""), "Map layer (id or name; empty = this layer's brightness): white = later, black = earlier", []),
+        p!("max", Num, N(0.5), 0.0, 10.0, U::Sec, "Max displacement s", ["maxdisplacement"]),
+        ps!("levels", Num, N(6.0), "Time steps each way (1-12; more = smoother, slower)"),
+    ]),
+    // immersive video (VR / 360)
+    fx!("vrconverter", ["vrreframe", "reframe360", "equirecttoflat", "vrview"], Native, "immersive", "VR Converter: a flat view (pan, tilt, roll, field of view) out of 360 equirectangular footage (reframe 360 shots)", [
+        p!("pan", Num, N(0.0), -INF, INF, U::Deg, "Pan (yaw)"),
+        p!("tilt", Num, N(0.0), -90.0, 90.0, U::Deg, "Tilt (pitch)"),
+        p!("roll", Num, N(0.0), -INF, INF, U::Deg, "Roll"),
+        p!("fov", Num, N(90.0), 5.0, 170.0, U::Deg, "Field of view", ["fieldofview"]),
+    ]),
+    fx!("vrrotate", ["vrrotatesphere", "rotatesphere", "rotate360"], Native, "immersive", "VR Rotate Sphere: turns 360 equirectangular footage (level the horizon, aim the start view)", [
+        p!("pan", Num, N(0.0), -INF, INF, U::Deg, "Pan (yaw)"),
+        p!("tilt", Num, N(0.0), -INF, INF, U::Deg, "Tilt (pitch)"),
+        p!("roll", Num, N(0.0), -INF, INF, U::Deg, "Roll"),
+    ]),
+    fx!("vrplane", ["vrplanetosphere", "planetosphere", "flatto360"], Native, "immersive", "VR Plane to Sphere: places the flat layer onto a 360 equirectangular frame (titles and graphics for 360 video)", [
+        p!("pan", Num, N(0.0), -INF, INF, U::Deg, "Where it sits: pan"),
+        p!("tilt", Num, N(0.0), -90.0, 90.0, U::Deg, "Where it sits: tilt"),
+        p!("fov", Num, N(60.0), 5.0, 170.0, U::Deg, "Width it covers (field of view)"),
+    ]),
     fx!("denoise", ["hqdn3d"], Ff, "ffmpeg", "Video denoise (FFmpeg hqdn3d)", [ps!("strength", Num, N(4.0), "Strength 0-20")]),
     fx!("stabilize", ["deshake"], Ff, "ffmpeg", "Quick stabilize while decoding (FFmpeg deshake); the Warp Stabilizer (`stabilize <clip>`, effect warpstab) is much better", [ps!("strength", Num, N(16.0), "Search range px")]),
     fx!("deinterlace", ["bwdif", "yadif"], Ff, "ffmpeg", "Deinterlace (FFmpeg bwdif)", []),

@@ -926,6 +926,7 @@ async fn api_catalog() -> Response {
     let presets: Vec<Value> = encode::PRESETS.iter().map(|(n, d)| json!({"name": n, "desc": d})).collect();
     let colors: Vec<Value> = crate::ops::presets::COLOR_PRESETS.iter().map(|(n, d)| json!({"name": n, "desc": d})).collect();
     Json(json!({
+        "vfx": crate::ops::vfx::VFX.iter().map(|v| json!({"name": v.name, "group": v.group, "desc": v.desc, "params": v.params, "how": v.how, "needs": match v.needs { crate::ops::vfx::Needs::Layer => "layer", crate::ops::vfx::Needs::Optional => "optional", crate::ops::vfx::Needs::Own => "none" }})).collect::<Vec<_>>(),
         "effects": fx, "audio_effects": afx, "transitions": tr, "anims": anims, "text_anims": text_anims, "templates": templates, "presets": presets, "colors": colors,
         "props": {"layer": pjson(schema::LAYER), "clip": pjson(schema::CLIP), "text": pjson(schema::TEXT), "solid": pjson(schema::SOLID), "comp": pjson(schema::NESTED), "camera": pjson(schema::CAMERA), "light": pjson(schema::LIGHT), "shape": pjson(schema::SHAPE_COMMON), "mask": pjson(schema::MASK), "animator": pjson(schema::ANIMATOR)},
         "scopes": crate::render::scopes::KINDS,

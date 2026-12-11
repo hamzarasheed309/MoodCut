@@ -87,6 +87,36 @@ pub fn mix_masked(pm: &mut Pixmap, before: &Pixmap, mask: Option<&[u8]>, amount:
         });
 }
 
+/// Crops a buffer to the box of its visible pixels grown by `pad` and kept inside
+/// `clip` (output px); None when nothing is visible.
+pub fn tighten(lb: LayerBuf, pad: i32, clip: IRect) -> Option<LayerBuf> {
+    let (w, h) = (lb.w() as usize, lb.h() as usize);
+    let d = lb.pm.get().data();
+    let rows: Vec<Option<(usize, usize)>> = d
+        .par_chunks(w * 4)
+        .map(|row| {
+            let first = (0..w).find(|&x| row[x * 4 + 3] != 0)?;
+            let last = (0..w).rev().find(|&x| row[x * 4 + 3] != 0)?;
+            Some((first, last))
+        })
+        .collect();
+    let y0 = rows.iter().position(|r| r.is_some())?;
+    let y1 = rows.iter().rposition(|r| r.is_some())?;
+    let x0 = rows.iter().flatten().map(|r| r.0).min()?;
+    let x1 = rows.iter().flatten().map(|r| r.1).max()?;
+    let _ = h;
+    let content = IRect { x: lb.x + x0 as i32, y: lb.y + y0 as i32, w: (x1 - x0 + 1) as i32, h: (y1 - y0 + 1) as i32 };
+    let r = content.pad(pad).intersect(&clip).intersect(&lb.rect());
+    if r.is_empty() {
+        return None;
+    }
+    if r == lb.rect() {
+        return Some(lb);
+    }
+    let local = IRect { x: r.x - lb.x, y: r.y - lb.y, w: r.w, h: r.h };
+    Some(LayerBuf { pm: Pm::Owned(crop_pixmap(lb.pm.get(), local)), x: r.x, y: r.y })
+}
+
 /// Copies the buffer-local rect `r` of `pm` into a new pixmap.
 pub fn crop_pixmap(pm: &Pixmap, r: IRect) -> Pixmap {
     let mut out = new_pixmap(r.w.max(1) as u32, r.h.max(1) as u32);

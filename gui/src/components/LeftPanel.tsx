@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { showPanel } from "../dock";
 import { activeId, catalog, graphicEditor, importPaths, monitorTab, pickFiles, playhead, project, proxyState, refreshProxies, run, selection, sourceIn, sourceMedia, sourceOut, sourceT, toast } from "../store";
-import type { Media } from "../types";
+import type { Media, VfxDef } from "../types";
 import { fmtNum } from "../util";
 
 function MediaCard({ m }: { m: Media }) {
@@ -190,7 +190,7 @@ function catOrder(list: { cat?: string }[], c?: string): number {
 export function EffectsPanel() {
   const cat = catalog.value;
   const [q, setQ] = useState("");
-  const [sec, setSec] = useState("effects");
+  const [sec, setSec] = useState("vfx");
   if (!cat) return <div class="empty">Loading…</div>;
   const target = selection.value[selection.value.length - 1];
   const need = (what: string) => {
@@ -202,7 +202,19 @@ export function EffectsPanel() {
   };
   const match = (s: string) => !q || s.toLowerCase().includes(q.toLowerCase());
   const at = () => fmtNum(playhead.peek(), 4);
+  const sel = selection.value.join(",");
+  // a vfx build: on the selection when it works on layers, at the playhead when it lands on a moment
+  const vfxAct = (v: VfxDef) => () => {
+    const hit = v.group === "hit" || v.group === "transition";
+    if (v.needs === "layer" && !need("this effect")) return;
+    const tgt = v.needs !== "none" && sel ? ` ${sel}` : "";
+    const txt = v.group === "text" && !sel ? ` text='Your text' at=${at()}` : "";
+    const when = hit || v.name === "lightning" || v.name === "title3d" ? ` at=${at()}` : "";
+    const extra = v.name === "title3d" ? " text='TITLE'" : "";
+    run(`vfx ${v.name}${tgt}${txt}${when}${extra}`);
+  };
   const secs: Record<string, { name: string; desc: string; cat?: string; act: () => void }[]> = {
+    vfx: (cat.vfx || []).map((v) => ({ name: v.name, desc: `${v.desc} · ${v.how}`, cat: v.group, act: vfxAct(v) })),
     // grouped by category, in the order categories first appear
     effects: [...cat.effects].sort((x, y) => catOrder(cat.effects, x.cat) - catOrder(cat.effects, y.cat)).map((e) => ({ name: e.name, desc: e.desc, cat: e.cat, act: () => need("an effect") && run(`fx ${selection.value.join(",")} ${e.name}`) })),
     transitions: cat.transitions.map((t) => ({ name: t.name, desc: t.desc, act: () => need("a transition") && run(`tr ${target} ${t.name} 0.6`) })),

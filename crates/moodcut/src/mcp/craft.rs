@@ -263,7 +263,33 @@ add m2 V1 at=0 dur=8
 stabilize c1 smooth=40 framing=autoscale
 add m3 V1 at=8 dur=6
 stabilize c2 result=nomotion
-color V1 natural";
+color V1 natural
+
+## trend-promo: a fast promo built natively: zoom, whip and glitch hits on the cuts, chrome and glitch type, embers and one film look (help vfx)
+add m2[0-3] V1 at=0
+add m3[0-3] V1 at=3
+add m4[0-3] V1 at=6
+add m5[0-3] V1 at=9
+add m8 A2 at=0 dur=12
+vfx zoom at=3
+vfx whip at=6 dir=left
+vfx glitch at=9
+vfx flash at=9 amount=0.6
+vfx chrome text='NEW DROP' at=0.4 dur=2.4
+vfx glitchtext text='OUT NOW' at=9.2 dur=2.6
+vfx embers at=0 dur=12 amount=0.6
+vfx film
+sfx whoosh at=2.8
+sfx whoosh at=5.8
+sfx hit at=9
+
+## music-visualizer: a square visualizer: a spectrum ring and a waveform dancing to the music around a logo that pulses on the bass, over a flowing gradient (help vfx, mograph)
+comp new 'Visualizer' 1080x1080 30 layers dur=20
+add m8 A1 at=0 dur=20
+vfx meshgradient at=0 dur=20
+vfx bokeh at=0 dur=20 amount=0.5
+add m9 at=0 dur=20 scale=0.45 as=logo
+vfx visualizer layer=m8 logo=logo at=0 dur=20";
 
 #[cfg(test)]
 mod tests {
@@ -311,6 +337,7 @@ mod tests {
                 "camtrack" => crate::ops::tests::mock_camera_solve(),
                 "planar" => crate::ops::tests::mock_planar(),
                 "stabilize" => crate::ops::tests::mock_stabilize(),
+                "audio" => crate::ops::tests::mock_audio(),
                 "audiostats" => serde_json::json!({"secs": 20.0, "integrated": -21.0, "floor": -52.0, "hum": [50.0, 14.0], "bands": [-20.0, -6.0, -8.0, -5.0, -10.0, -20.0], "clipped": 0, "dc": 0.0, "corr": 0.9, "quiet_at": 3.0}),
                 _ => serde_json::json!({"segments": [{"s": 0.5, "e": 60.0, "text": "This is how we did it, step by step, for real."}]}),
             })
@@ -341,7 +368,7 @@ mod tests {
             }
             n += 1;
         }
-        assert_eq!(n, 12);
+        assert_eq!(n, 14);
     }
 
     /// Words of an example, split on spaces outside '...' quotes.

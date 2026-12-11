@@ -358,3 +358,79 @@ fn preserve_transparency_and_solo_switches() {
     assert_eq!(px(&pm, 10, 10)[3], 0);
     assert_eq!(px(&pm, 160, 90), [255, 0, 0, 255]);
 }
+
+#[test]
+fn collapsed_precomps_draw_past_their_frame_and_take_essential_properties() {
+    // a precomp half the frame's size with a square hanging out of its right edge
+    let s = "comp set bg=none\ncomp new 'P' 320x180 30 dur=2\ncomp set bg=none\nsolid #ff0000 w=120 h=120 pos=300,90 at=0 dur=2 as=sq\ncomp expose sq.color as=Fill\ncomp use s1\nadd s2 at=0 dur=2 fit=none pos=320,180 as=nest";
+    let a = frame(&project(s), 1.0);
+    assert_eq!(px(&a, 250, 90)[3], 0, "cropped at the precomp's frame");
+    assert!(px(&a, 220, 90)[0] > 200);
+    let b = frame(&project(&format!("{s}\nset nest collapse=1")), 1.0);
+    assert!(px(&b, 250, 90)[0] > 200, "collapsed: drawn past the precomp's frame {:?}", px(&b, 250, 90));
+    assert_premul(&b, "collapsed");
+    let c = frame(&project(&format!("{s}\nset nest Fill=#00ff00")), 1.0);
+    let g = px(&c, 220, 90);
+    assert!(g[1] > 200 && g[0] < 40, "the instance's own color {g:?}");
+    // collapsed, a blend mode inside reaches the layers below (difference over white = cyan)
+    let d = "comp new 'D' 640x360 30 dur=2\ncomp set bg=none\nsolid #ff0000 w=200 h=200 at=0 dur=2 blend=difference\ncomp use s1\nsolid #ffffff at=0 dur=2\nadd s2 V2 at=0 dur=2 as=nd";
+    let flat = px(&frame(&project(d), 1.0), 160, 90);
+    let through = px(&frame(&project(&format!("{d}\nset nd collapse=1")), 1.0), 160, 90);
+    assert!(flat[0] > 200 && flat[1] < 60, "as one image: red {flat:?}");
+    assert!(through[0] < 60 && through[1] > 200, "collapsed: difference over white {through:?}");
+}
+
+#[test]
+fn effects_read_other_layers_and_sound() {
+    // a left-to-right ramp layer (hidden) wipes the box halfway
+    let base = "comp set bg=none\nsolid #3366cc w=600 h=300 pos=320,180 at=0 dur=2 as=box\nsolid #000000 color2=#ffffff gradAngle=0 at=0 dur=2 as=ramp\nset ramp off=1";
+    let full = opaque_px(&frame(&project(base), 1.0));
+    let half = opaque_px(&frame(&project(&format!("{base}\nfx box gradientwipe map=ramp completion=50")), 1.0));
+    assert!(half > full / 4 && half < full * 3 / 4, "{half} of {full}");
+    // set matte from another layer: only where the ramp is bright
+    let sm = opaque_px(&frame(&project(&format!("{base}\nfx box setmatte from=ramp channel=luma")), 1.0));
+    assert!(sm < full && sm > full / 4, "{sm} of {full}");
+    // audio spectrum from measured sound
+    let mut p = project("comp set bg=none\nsolid #000000 at=0 dur=2 as=viz\nfx viz audiospectrum shape=line start=40,300 end=600,300 height=200 thickness=8");
+    let v = crate::ops::tests::mock_audio();
+    let d = |k: &str| crate::model::project::b64::decode(v[k].as_str().unwrap());
+    p.audio.insert("m9".into(), AudioFeat { fps: 30.0, bands: 32, spec: d("spec"), level: d("level"), wrate: 400.0, wave: d("wave") });
+    p.item_mut("viz").unwrap().fx[0].props.insert("audio".into(), crate::model::anim::Anim::new(crate::model::value::Val::S("m9".into())));
+    let f = frame(&p, 0.02);
+    assert!(opaque_px(&f) > 100, "bars drawn: {}", opaque_px(&f));
+    assert_premul(&f, "spectrum");
+}
+
+#[test]
+fn new_effects_change_the_picture() {
+    let base = "comp set bg=none\nsolid #3366cc w=300 h=180 pos=320,180 at=0 dur=2 as=box";
+    let b0 = frame(&project(base), 1.0);
+    for fx in [
+        "liquify strokes='push 320,180 100,0 150'",
+        "bendit bend=40",
+        "meshwarp moves='1,1:30,-20'",
+        "bezierwarp bend=0.2,0",
+        "griddler size=40 rotation=30",
+        "basic3d swivel=40",
+        "shatter at=0.2",
+        "pixelpolly at=0.2",
+        "scatterize amount=200",
+        "twister completion=40",
+        "burnfilm burn=50",
+        "threads",
+        "carddance rotY=60",
+        "scribble",
+    ] {
+        let f = frame(&project(&format!("{base}\nfx box {fx}")), 1.0);
+        assert_ne!(f.data(), b0.data(), "{fx} changed nothing");
+        assert_premul(&f, fx);
+    }
+    // content-aware fill paints out a red dot inside a mask
+    let s = format!("{base}\nfx box circle radius=40 color=#ff0000\nmask box ellipse x=.5 y=.5 w=.4 h=.6 window\nfx box contentfill area=m1 method=edge");
+    let c = px(&frame(&project(&s), 1.0), 160, 90);
+    assert!(c[0] < 120 && c[2] > 150, "filled from the blue around it {c:?}");
+    // timewarp at 50% shows the layer half way along its move
+    let tw = "comp set bg=none\nsolid #ffffff w=40 h=40 at=0 dur=2 as=dot\nkf dot pos 0:50,180 2:590,180@linear";
+    let f = frame(&project(&format!("{tw}\nfx dot timewarp speed=50")), 1.0);
+    assert!(px(&f, 92, 90)[3] > 200 && px(&f, 160, 90)[3] == 0, "slowed to half speed");
+}

@@ -63,6 +63,142 @@ pub struct Project {
     /// Warp Stabilizer analyses (`stabilize`), keyed by the `key` of the `warpstab` effects that use them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stabs: BTreeMap<String, Stab>,
+    /// Audio analyses (spectrum, levels, waveform) keyed by media id, for the audio
+    /// spectrum and waveform effects and `audiokeys` (Convert Audio to Keyframes).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub audio: BTreeMap<String, AudioFeat>,
+}
+
+/// A media file's sound, measured for audio-reactive motion graphics.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct AudioFeat {
+    /// Frames per second of `spec` and `level`.
+    pub fps: f64,
+    /// Spectrum bands per frame (log-spaced 30 Hz - 16 kHz).
+    pub bands: u32,
+    /// frames x bands, 0..255 = -60..0 dB.
+    #[serde(with = "b64")]
+    pub spec: Vec<u8>,
+    /// frames x 2 (left, right) peak level, 0..255 = -60..0 dB.
+    #[serde(with = "b64")]
+    pub level: Vec<u8>,
+    /// Waveform envelope pairs per second.
+    pub wrate: f64,
+    /// (min, max) pairs of the mono mix, 128 = silence.
+    #[serde(with = "b64")]
+    pub wave: Vec<u8>,
+}
+
+impl AudioFeat {
+    pub fn frames(&self) -> usize {
+        if self.bands == 0 {
+            0
+        } else {
+            self.spec.len() / self.bands as usize
+        }
+    }
+    /// Spectrum at source time `t` averaged over `avg` seconds, 0..1 per band.
+    pub fn spectrum(&self, t: f64, avg: f64) -> Vec<f32> {
+        let nb = self.bands as usize;
+        let n = self.frames();
+        if n == 0 {
+            return vec![0.0; nb];
+        }
+        let span = ((avg * self.fps).round() as i64).max(1);
+        let f0 = (t * self.fps).round() as i64 - span / 2;
+        let mut out = vec![0.0f32; nb];
+        let mut cnt = 0.0;
+        for f in f0..f0 + span {
+            if f < 0 || f as usize >= n {
+                continue;
+            }
+            let row = &self.spec[f as usize * nb..(f as usize + 1) * nb];
+            for (o, v) in out.iter_mut().zip(row) {
+                *o += *v as f32 / 255.0;
+            }
+            cnt += 1.0;
+        }
+        if cnt > 0.0 {
+            out.iter_mut().for_each(|v| *v /= cnt);
+        }
+        out
+    }
+    /// Peak level (left, right) at source time `t`, 0..1 (= -60..0 dB).
+    pub fn level_at(&self, t: f64) -> (f32, f32) {
+        let n = self.level.len() / 2;
+        if n == 0 {
+            return (0.0, 0.0);
+        }
+        let f = ((t * self.fps).round() as i64).clamp(0, n as i64 - 1) as usize;
+        (self.level[f * 2] as f32 / 255.0, self.level[f * 2 + 1] as f32 / 255.0)
+    }
+    /// The waveform envelope from source time `t0` for `span` seconds in `n` (min, max) pairs, -1..1.
+    pub fn waveform(&self, t0: f64, span: f64, n: usize) -> Vec<(f32, f32)> {
+        let m = self.wave.len() / 2;
+        (0..n)
+            .map(|i| {
+                let a = t0 + span * i as f64 / n as f64;
+                let b = t0 + span * (i + 1) as f64 / n as f64;
+                let (ia, ib) = ((a * self.wrate).floor() as i64, ((b * self.wrate).ceil() as i64).max((a * self.wrate).floor() as i64 + 1));
+                let (mut lo, mut hi) = (0.0f32, 0.0f32);
+                for k in ia..ib {
+                    if k < 0 || k as usize >= m {
+                        continue;
+                    }
+                    lo = lo.min((self.wave[k as usize * 2] as f32 - 128.0) / 127.0);
+                    hi = hi.max((self.wave[k as usize * 2 + 1] as f32 - 128.0) / 127.0);
+                }
+                (lo, hi)
+            })
+            .collect()
+    }
+}
+
+/// Byte arrays as base64 text in project files.
+pub mod b64 {
+    use serde::{Deserialize, Deserializer, Serializer};
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    pub fn encode(d: &[u8]) -> String {
+        let mut s = String::with_capacity(d.len().div_ceil(3) * 4);
+        for c in d.chunks(3) {
+            let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+            for (i, sh) in [18, 12, 6, 0].iter().enumerate() {
+                if i <= c.len() {
+                    s.push(T[(n >> sh & 63) as usize] as char);
+                } else {
+                    s.push('=');
+                }
+            }
+        }
+        s
+    }
+    pub fn decode(s: &str) -> Vec<u8> {
+        let mut out = Vec::with_capacity(s.len() * 3 / 4);
+        let (mut acc, mut bits) = (0u32, 0u32);
+        for ch in s.bytes() {
+            let v = match ch {
+                b'A'..=b'Z' => ch - b'A',
+                b'a'..=b'z' => ch - b'a' + 26,
+                b'0'..=b'9' => ch - b'0' + 52,
+                b'+' => 62,
+                b'/' => 63,
+                _ => continue,
+            };
+            acc = acc << 6 | v as u32;
+            bits += 6;
+            if bits >= 8 {
+                bits -= 8;
+                out.push((acc >> bits & 255) as u8);
+            }
+        }
+        out
+    }
+    pub fn serialize<S: Serializer>(d: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&encode(d))
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        Ok(decode(&String::deserialize(d)?))
+    }
 }
 
 /// A Warp Stabilizer analysis: the camera's motion from each frame to the next
@@ -250,6 +386,29 @@ pub struct Comp {
     /// An After Effects comp: every visual layer on its own track, new layers on top.
     #[serde(default, skip_serializing_if = "is_false")]
     pub layers: bool,
+    /// Essential Properties (After Effects' Essential Graphics panel): properties of
+    /// layers inside this comp, published so every nested instance sets its own value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exposed: Vec<Exposed>,
+}
+
+/// One Essential Property: `item`'s `prop` (or a parameter of its effect, shape, mask
+/// or text animator `sub`, like f2 or s1; or `text` for a text layer's words), shown on
+/// nested instances as `name`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Exposed {
+    pub name: String,
+    pub item: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sub: Option<String>,
+    pub prop: String,
+}
+
+impl Exposed {
+    /// The key a nested instance stores its value under (`@Title`).
+    pub fn key(&self) -> String {
+        format!("@{}", self.name)
+    }
 }
 
 /// A send from a track or bus to a bus (a shared reverb, parallel compression).
@@ -706,6 +865,7 @@ impl Comp {
             work: None,
             buses: vec![],
             layers: false,
+            exposed: vec![],
         }
     }
 
@@ -798,6 +958,7 @@ impl Project {
             camsolves: BTreeMap::new(),
             brand: Brand::default(),
             stabs: BTreeMap::new(),
+            audio: BTreeMap::new(),
         };
         let id = p.next_comp_id();
         p.comps.push(Comp::new(&id, "Main", w, h, fps));

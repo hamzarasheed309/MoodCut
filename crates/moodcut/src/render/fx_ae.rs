@@ -42,7 +42,7 @@ pub(crate) fn put(px: &mut [u8], r: f32, g: f32, b: f32, a: f32) {
 }
 
 /// Maps every visible pixel's straight color in parallel; `f` gets (x, y) in output px.
-fn map_px(pm: &mut Pixmap, ox: i32, oy: i32, f: impl Fn(f32, f32, [f32; 4]) -> [f32; 4] + Sync) {
+pub(crate) fn map_px(pm: &mut Pixmap, ox: i32, oy: i32, f: impl Fn(f32, f32, [f32; 4]) -> [f32; 4] + Sync) {
     let w = pm.width() as usize;
     pm.data_mut().par_chunks_mut(w * 4).enumerate().for_each(|(y, row)| {
         let gy = (y as i32 + oy) as f32 + 0.5;
@@ -58,7 +58,7 @@ fn map_px(pm: &mut Pixmap, ox: i32, oy: i32, f: impl Fn(f32, f32, [f32; 4]) -> [
 }
 
 /// Remaps every pixel: `f` maps an output-px destination to an output-px source.
-fn remap_out(lb: &mut LayerBuf, f: impl Fn(f32, f32) -> Option<(f32, f32)> + Sync) {
+pub(crate) fn remap_out(lb: &mut LayerBuf, f: impl Fn(f32, f32) -> Option<(f32, f32)> + Sync) {
     let (ox, oy) = (lb.x, lb.y);
     let pm = lb.pm.make_mut();
     let (w, h) = (pm.width() as i32, pm.height() as i32);
@@ -85,22 +85,22 @@ fn remap_out(lb: &mut LayerBuf, f: impl Fn(f32, f32) -> Option<(f32, f32)> + Syn
 }
 
 /// Grows the buffer to the whole frame (effects that draw outside the layer).
-fn to_frame(lb: &mut LayerBuf, cx: &FxCtx) {
+pub(crate) fn to_frame(lb: &mut LayerBuf, cx: &FxCtx) {
     let frame = IRect { x: 0, y: 0, w: cx.out_w, h: cx.out_h };
     lb.expand_to(frame.union(&lb.rect()));
 }
 
 /// The layer's box in output px (the buffer before any growth): x, y, w, h.
-fn layer_box(lb: &LayerBuf) -> (f32, f32, f32, f32) {
+pub(crate) fn layer_box(lb: &LayerBuf) -> (f32, f32, f32, f32) {
     (lb.x as f32, lb.y as f32, lb.w().max(1) as f32, lb.h().max(1) as f32)
 }
 
-fn rnd(x: u32, y: u32, seed: u64) -> f32 {
+pub(crate) fn rnd(x: u32, y: u32, seed: u64) -> f32 {
     (hash2(x, y, seed) & 0xffffff) as f32 / 16777216.0
 }
 
 /// Separable min / max filter of one 8-bit plane.
-fn minmax_plane(p: &[u8], w: usize, h: usize, r: usize, max: bool) -> Vec<u8> {
+pub(crate) fn minmax_plane(p: &[u8], w: usize, h: usize, r: usize, max: bool) -> Vec<u8> {
     if r == 0 {
         return p.to_vec();
     }
@@ -222,7 +222,7 @@ fn pal_at(p: &[[f32; 3]], t: f32) -> [f32; 3] {
     [p[i][0] + (p[i + 1][0] - p[i][0]) * k, p[i][1] + (p[i + 1][1] - p[i][1]) * k, p[i][2] + (p[i + 1][2] - p[i][2]) * k]
 }
 
-fn channel_of(name: &str, c: [f32; 4]) -> f32 {
+pub(crate) fn channel_of(name: &str, c: [f32; 4]) -> f32 {
     match name {
         "red" => c[0],
         "green" => c[1],
@@ -334,7 +334,7 @@ fn mls(v: (f32, f32), p: &[(f32, f32)], q: &[(f32, f32)], rigid: bool) -> (f32, 
 }
 
 /// Bump-mapped lighting from the layer's own luma (Glass and Plastic).
-fn bump_light(lb: &mut LayerBuf, ev: &Ev, p: &Props, s: f32, refract: bool) {
+pub(crate) fn bump_light(lb: &mut LayerBuf, ev: &Ev, p: &Props, s: f32, refract: bool) {
     let pm = lb.pm.make_mut();
     let (w, h) = (pm.width() as usize, pm.height() as usize);
     let mut lum: Vec<u8> = pm.data().chunks_exact(4).map(|px| luma(px[0] as f32, px[1] as f32, px[2] as f32) as u8).collect();

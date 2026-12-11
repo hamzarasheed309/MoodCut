@@ -46,7 +46,7 @@ a keyframe assistant (Easy Ease, reverse, bake, sequence layers), expressions (`
 `random`, `noise`â€¦), parenting and null objects, 3D layers seen through cameras (two-node or one-node, with
 push-in, orbit, truck and shake moves) and depth-sorted, the Align panel, a transform gizmo in the monitor,
 corner pin, motion blur, masks (feather, expand, modes), track mattes, 32 blend modes, adjustment layers, shape
-layers with trim paths and repeaters, per-character text animators, 186 video effects (glow, blurs, chroma key,
+layers with trim paths and repeaters, per-character text animators, 260 video effects (glow, blurs, chroma key,
 wave warp, turbulent displace, linear/radial/venetian-blind wipes, echo and posterize time, lens flare,
 glitch, light leaksâ€¦), 50+ animation presets and 15 editable motion graphics templates (lower thirds, kinetic
 titles, counters, bar charts, callouts, progress barsâ€¦).
@@ -68,6 +68,24 @@ controls (slider, angle, checkbox, color, point, dropdown). **The Warp Stabilize
 RANSAC, a smoothed or locked camera path, position / similarity / perspective methods and crop, auto-scale or edge
 fill framing (`stabilize c1 smooth=50`). Everything is a script line, so the AI drives it through MCP the same
 way you do in the editor (`help layers`, `help 3d`, `help mograph`).
+
+**Effects without HTML** (1.6): `vfx` builds the effects current videos use in one line each, from MoodCut's own
+layers, effects, precomps and keyframes, every value still editable: glitch, flash, zoom, whip and spin hits on the
+cut; neon, chrome, hologram, glitch, fire, liquid and scribble type; film, VHS, CRT, noir, comic, thermal, night
+vision, duotone and risograph looks; synthwave grids, mesh gradients, embers, bokeh, hyperspace, energy orbs,
+lightning, speed lines and music visualizers; shatter, dust disintegration and ink reveals. `help vfx` teaches the
+grammar behind them (stack, blend modes, mattes, precomps, timing, audio links, layer maps) so an AI combines its
+own. **Compositions like After Effects**: Collapse Transformations, Essential Properties (`comp expose s2
+t1.text as=Title`, then each copy sets its own), Pre-compose with Leave all attributes, Time-Reverse, Freeze Frame
+and Preserve Frame Rate on precomps, comp list / tree (the Flowchart) / duplicate / trim to work area. **The rest of
+the effects menu**: Shatter, Card Dance, Caustics, Wave World, Pixel Polly, Scatterize, Ball Action, Drizzle, Hair,
+Mr. Mercury; Liquify, Mesh Warp, Bezier Warp, Bend It, Bender, Blobbylize, Griddler, Ripple Pulse, Slant, Smear,
+Basic 3D, Environment; Blend, Calculations, Set Matte, Compound Arithmetic, CC Composite; Audio Spectrum and Audio
+Waveform plus Convert Audio to Keyframes (`audiokeys`); Content-Aware Fill (edge, surface and patch fills inside a
+tracked mask), a color-model Roto Brush, Simple Wire Removal, Refine Matte, Color Difference Key, Difference Matte;
+Timewarp and Time Displacement; VR Converter, Rotate Sphere and Plane to Sphere for 360 video. Effects that take a
+layer in After Effects (Displacement Map, Gradient Wipe, Compound Blur, Card Dance, Texturize ...) read another
+layer of the comp (`map=c7`).
 
 **Produced, not assembled**: the finishing that separates a professional video from a cut-together one is built
 in and named in the AI's guidance. Sound design comes from 13 synthesized effects (whoosh, swish, riser, reverse

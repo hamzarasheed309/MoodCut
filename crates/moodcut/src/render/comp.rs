@@ -110,7 +110,8 @@ pub fn render_frame(rc: &RenderCtx, comp_id: &str, t: f64, scale: f32) -> Result
     let comp = rc.p.comp(comp_id).ok_or_else(|| anyhow!("no comp {comp_id}"))?;
     let (w, h) = out_size(comp, scale);
     let mut out = Pixmap::new(w, h).ok_or_else(|| anyhow!("bad output size"))?;
-    let cr = CompR { rc, comp, sx: w as f32 / comp.w as f32, sy: h as f32 / comp.h as f32, ow: w as i32, oh: h as i32, path: String::new(), depth: 0, scene: Default::default() };
+    let (sx, sy) = (w as f32 / comp.w as f32, h as f32 / comp.h as f32);
+    let cr = CompR { rc, comp, sx, sy, ow: w as i32, oh: h as i32, path: String::new(), depth: 0, scene: Default::default(), base: Transform::from_scale(sx, sy) };
     cr.render(t, &mut out)?;
     Ok(out)
 }
@@ -314,8 +315,19 @@ fn composite_layer(dst: &mut Pixmap, top: &Pixmap, alpha: Option<&[u8]>, mix: f3
 /// one LUT pass.
 fn apply_fx_list(segs: &[&[&Effect]], lb: &mut LayerBuf, fcx: &FxCtx, masks_list: &[Mask], b: LBounds, m: Transform, scale: f32) {
     let nodes = nodes_of(segs);
+    // CC Composite puts the layer as it came in back over what the effects made
+    let original = nodes.iter().any(|n| n.fx.iter().any(|e| e.on && e.kind == "cccomposite")).then(|| LayerBuf { pm: Pm::Owned(lb.pm.get().clone()), x: lb.x, y: lb.y });
     let mut i = 0;
     while i < nodes.len() {
+        if let (Some(orig), [e]) = (&original, nodes[i].fx.as_slice()) {
+            if e.kind == "cccomposite" {
+                if e.on {
+                    super::fx_more::cc_composite(e, lb, orig, fcx);
+                }
+                i += 1;
+                continue;
+            }
+        }
         let par = nodes[i + 1..].iter().take_while(|n| n.conn == Conn::Parallel).count();
         let lay = if par == 0 { nodes[i + 1..].iter().take_while(|n| n.conn == Conn::Layer).count() } else { 0 };
         if par + lay > 0 {
@@ -405,6 +417,20 @@ fn apply_effect_windowed(e: &Effect, lb: &mut LayerBuf, fcx: &FxCtx, masks_list:
     if matches!(e.kind.as_str(), "maskstroke" | "vegas") {
         if e.on {
             super::fx_gen::apply_masked(e, lb, fcx, masks_list, b, m);
+        }
+        return;
+    }
+    // Content-Aware Fill: the area to fill is a mask expression
+    if e.kind == "contentfill" {
+        if e.on {
+            let Some(def) = schema::effect("contentfill") else { return };
+            let ev = fcx.ev.with_lists(&[def.params]);
+            let spec = ev.str(&e.props, "area");
+            let hole = match matte::parse(&spec) {
+                Ok(Some(x)) => matte::eval(&x, lb, masks_list, fcx.ev, b, m, scale).map(|mt| mt.alpha.clone()),
+                _ => None,
+            };
+            super::fx_more::content_fill(&ev, &e.props, lb, hole, fcx);
         }
         return;
     }
@@ -538,6 +564,9 @@ struct CompR<'a> {
     depth: u32,
     /// Lights and shadow casters of the frame being rendered (3D lighting).
     scene: parking_lot::Mutex<Option<std::sync::Arc<light3d::Scene>>>,
+    /// comp px -> output px: a scale for a comp rendered on its own; for a collapsed
+    /// precomp, the nested layer's whole transform into the parent's output.
+    base: Transform,
 }
 
 fn blend_of(s: &str) -> BlendMode {
@@ -954,7 +983,110 @@ impl<'a> CompR<'a> {
     }
 
     fn out_t(&self) -> Transform {
-        Transform::from_scale(self.sx, self.sy)
+        self.base
+    }
+
+    /// The nested comp's time shown by a precomp layer at its local time `tl`:
+    /// speed, time remap, Time-Reverse, Freeze Frame and Preserve Frame Rate.
+    fn nested_time(&self, it: &Item, c: &Comp, tl: f64, ev: &Ev) -> f64 {
+        let flag = |k: &str| it.props.get(k).is_some_and(|a| a.v.bool());
+        let tl = if flag("hold") {
+            0.0
+        } else if flag("reverse") {
+            (it.dur - tl - 1.0 / self.comp.fps.max(1.0)).max(0.0)
+        } else {
+            tl
+        };
+        let mut ct = it.src_in + tl * it.speed();
+        if let Some(r) = it.props.get("remap") {
+            if r.is_animated() {
+                ct = ev.with_t(tl).num(&it.props, "remap");
+            }
+        }
+        let fps = it.props.get("fps").map(|a| a.v.num()).unwrap_or(0.0);
+        if fps > 0.0 {
+            ct = ((ct * fps) + 1e-6).floor() / fps;
+        }
+        let _ = c;
+        ct
+    }
+
+    /// The nested comp with this instance's Essential Properties applied (None when
+    /// it sets none): values are read at the instance's time and set on the layers inside.
+    fn exposed_comp(&self, c: &Comp, it: &Item, ev: &Ev) -> Option<Comp> {
+        if c.exposed.is_empty() || !it.props.keys().any(|k| k.starts_with('@')) {
+            return None;
+        }
+        let mut cc = c.clone();
+        for e in &c.exposed {
+            let Some(a) = it.props.get(&e.key()) else { continue };
+            let v = a.eval(ev.t, ev.x);
+            let Some(inner) = cc.tracks.iter_mut().flat_map(|t| t.items.iter_mut()).find(|i| i.id == e.item) else { continue };
+            match &e.sub {
+                Some(sid) => {
+                    let subs = inner.fx.iter_mut().chain(inner.shapes.iter_mut()).chain(inner.masks.iter_mut()).chain(inner.anims.iter_mut());
+                    if let Some(s) = subs.into_iter().find(|f| &f.id == sid) {
+                        s.props.insert(e.prop.clone(), crate::model::anim::Anim::new(v));
+                    }
+                }
+                None if e.prop == "text" => inner.text = Some(v.str()),
+                None => {
+                    inner.props.insert(e.prop.clone(), crate::model::anim::Anim::new(v));
+                }
+            }
+        }
+        Some(cc)
+    }
+
+    /// A collapsed precomp layer that draws its layers straight onto the frame (their
+    /// blend modes reaching the layers below): nothing on the layer needs it as one
+    /// image (no effects, masks, matte, transition, opacity, blend mode, 3D or motion blur).
+    /// Returns the child's comp -> output transform.
+    fn direct_collapse(&self, it: &Item, t: f64) -> Option<Transform> {
+        if it.kind != ItemKind::Comp || !it.props.get("collapse").is_some_and(|a| a.v.bool()) {
+            return None;
+        }
+        let on_fx = fx_enabled(it) && it.fx.iter().any(|e| e.on);
+        let flag = |k: &str| it.props.get(k).is_some_and(|a| a.v.bool());
+        if on_fx || !it.masks.is_empty() || it.matte.is_some() || it.tin.is_some() || it.tout.is_some() || flag("mblur") || flag("preserve") || it.grade.is_some() || it.pregrade.is_some() {
+            return None;
+        }
+        let tl = t - it.start;
+        let lists = Self::lists(it.kind);
+        let x0 = self.ectx(it, None);
+        let ev0 = Ev::new(tl, &x0, self.vc(), &lists);
+        let b = self.bounds(it, &ev0, &x0, tl)?;
+        let x = self.ectx(it, Some(b));
+        let ev = Ev::new(tl, &x, self.vc(), &lists);
+        let w = self.world(it, t, &ev, b);
+        if (w.opacity - 1.0).abs() > 1e-4 || ev.str(&it.props, "blend") != "normal" || self.has_3d(it, &w, &Extra::none(), true) {
+            return None;
+        }
+        Some(self.out_t().pre_concat(w.m))
+    }
+
+    /// A child renderer for a collapsed precomp: the frame of this comp, `base` mapping
+    /// the child's comp px into it.
+    fn collapsed_child<'c>(&'c self, it: &Item, c: &'c Comp, base: Transform) -> CompR<'c> {
+        let s = Self::max_scale(&base).max(1e-4);
+        CompR { rc: self.rc, comp: c, sx: s, sy: s, ow: self.ow, oh: self.oh, path: format!("{}{}/", self.path, it.id), depth: self.depth + 1, scene: Default::default(), base }
+    }
+
+    /// Draws a collapsed precomp's layers straight onto `out` (see `direct_collapse`).
+    fn render_collapsed_onto(&self, it: &Item, t: f64, base: Transform, out: &mut Pixmap) -> Result<()> {
+        let Some(c) = it.src.as_deref().and_then(|s| self.rc.p.comp(s)) else { return Ok(()) };
+        if self.depth > 16 {
+            return Ok(());
+        }
+        let tl = t - it.start;
+        let lists = Self::lists(it.kind);
+        let x = self.ectx(it, None);
+        let ev = Ev::new(tl, &x, self.vc(), &lists);
+        let ct = self.nested_time(it, c, tl, &ev);
+        let owned = self.exposed_comp(c, it, &ev);
+        let c = owned.as_ref().unwrap_or(c);
+        let child = self.collapsed_child(it, c, base);
+        child.render_layers(ct, out)
     }
 
     fn out_rect(&self) -> IRect {
@@ -1115,16 +1247,14 @@ impl<'a> CompR<'a> {
                 if self.depth > 16 {
                     return Ok(None);
                 }
-                let mut ct = it.src_in + tl * it.speed();
-                if let Some(r) = it.props.get("remap") {
-                    if r.is_animated() {
-                        ct = ev.num(&it.props, "remap");
-                    }
-                }
+                let ct = self.nested_time(it, c, tl, ev);
+                let owned = self.exposed_comp(c, it, ev);
+                let c = owned.as_ref().unwrap_or(c);
                 let k = need.clamp(0.05, 2.0).min(8192.0 / c.w.max(c.h) as f32);
                 let (w, h) = (((c.w as f32 * k).round() as u32).max(2), ((c.h as f32 * k).round() as u32).max(2));
                 let mut pm = Pixmap::new(w, h).ok_or_else(|| anyhow!("bad nested size"))?;
-                let child = CompR { rc: self.rc, comp: c, sx: w as f32 / c.w as f32, sy: h as f32 / c.h as f32, ow: w as i32, oh: h as i32, path: format!("{}{}/", self.path, it.id), depth: self.depth + 1, scene: Default::default() };
+                let (sx, sy) = (w as f32 / c.w as f32, h as f32 / c.h as f32);
+                let child = CompR { rc: self.rc, comp: c, sx, sy, ow: w as i32, oh: h as i32, path: format!("{}{}/", self.path, it.id), depth: self.depth + 1, scene: Default::default(), base: Transform::from_scale(sx, sy) };
                 child.render(ct, &mut pm)?;
                 Ok(Some(std::sync::Arc::new(pm)))
             }
@@ -1376,10 +1506,91 @@ impl<'a> CompR<'a> {
         if let Some(e) = it.fx.iter().find(|e| e.on && matches!(e.kind.as_str(), "forcemblur" | "widetime" | "timedifference")) {
             return self.render_time_fx(it, t, ex, e);
         }
+        if let Some(e) = it.fx.iter().find(|e| e.on && matches!(e.kind.as_str(), "timewarp" | "timedisplacement")) {
+            return self.render_time_more(it, t, ex, e);
+        }
         if let Some(e) = it.fx.iter().find(|e| e.on && e.kind == "echo") {
             return self.render_echo(it, t, ex, e);
         }
         self.render_item_motion(it, t, ex)
+    }
+
+    /// Timewarp (the layer's clock at another speed, frames blended) and Time
+    /// Displacement (every pixel from another moment, picked by a map's brightness).
+    fn render_time_more(&self, it: &Item, t: f64, ex: &Extra, e: &Effect) -> Result<Option<(LayerBuf, f32, String)>> {
+        let def = schema::effect(&e.kind).ok_or_else(|| anyhow!("no {}", e.kind))?;
+        let tl = t - it.start;
+        let x = self.ectx(it, None);
+        let ev = Ev::new(tl, &x, self.vc(), &[def.params]);
+        let p = &e.props;
+        let fps = self.comp.fps.max(1.0);
+        let inside = |tk: f64| tk >= it.start - 1e-9 && tk < it.end();
+        if e.kind == "timewarp" {
+            let sp = ev.num(p, "speed") / 100.0;
+            let src = it.start + tl * sp;
+            let blend = ev.str(p, "method") != "frames";
+            let f = src * fps;
+            let (fa, fb) = (f.floor(), f.floor() + 1.0);
+            let k = (f - fa) as f32;
+            let ta = (fa / fps).max(it.start);
+            if !inside(ta) {
+                return Ok(None);
+            }
+            let a = self.render_item_motion(it, ta, ex)?;
+            if !blend || k < 0.02 || !inside(fb / fps) {
+                return Ok(a);
+            }
+            let b = self.render_item_motion(it, fb / fps, ex)?;
+            return Ok(match (a, b) {
+                (Some((la, op, bl)), Some((lb, _, _))) => Some((mix_bufs(&la, &lb, k), op, bl)),
+                (a, _) => a,
+            });
+        }
+        // Time Displacement
+        let max = ev.num(p, "max");
+        let levels = (ev.num(p, "levels").round() as i32).clamp(1, 12);
+        let cur = self.render_item_motion(it, t, ex)?;
+        let Some((base, op, bl)) = cur else { return Ok(None) };
+        let map_id = ev.str(p, "map");
+        let map = if map_id.trim().is_empty() { None } else { self.find_item(map_id.trim()).or_else(|| self.comp.items().find(|i| i.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(map_id.trim())))).and_then(|m| self.render_item_at(m, t, &Extra::none()).ok().flatten()).map(|r| r.0) };
+        let mut samples: Vec<(f32, LayerBuf)> = vec![];
+        for k in -levels..=levels {
+            if k == 0 {
+                continue;
+            }
+            let dt = max * k as f64 / levels as f64;
+            let tk = ((t + dt) * fps).round() / fps;
+            if inside(tk) {
+                if let Some((lb, _, _)) = self.render_item_motion(it, tk, ex)? {
+                    samples.push((k as f32 / levels as f32, lb));
+                }
+            }
+        }
+        let r = samples.iter().fold(base.rect(), |acc, (_, b)| acc.union(&b.rect()));
+        let mut out = LayerBuf::new(r.x, r.y, r.w as u32, r.h as u32).ok_or_else(|| anyhow!("alloc"))?;
+        let get = |lb: &LayerBuf, gx: i32, gy: i32| -> [u8; 4] {
+            let (lx, ly) = (gx - lb.x, gy - lb.y);
+            if lx < 0 || ly < 0 || lx >= lb.w() as i32 || ly >= lb.h() as i32 {
+                return [0; 4];
+            }
+            let i = ((ly * lb.w() as i32 + lx) * 4) as usize;
+            let d = lb.pm.get().data();
+            [d[i], d[i + 1], d[i + 2], d[i + 3]]
+        };
+        let ow = out.w() as usize;
+        out.pm.make_mut().data_mut().par_chunks_mut(ow * 4).enumerate().for_each(|(y, row)| {
+            let gy = y as i32 + r.y;
+            for x in 0..ow {
+                let gx = x as i32 + r.x;
+                let m = get(map.as_ref().unwrap_or(&base), gx, gy);
+                let a = m[3] as f32;
+                let v = if a > 0.0 { (0.299 * m[0] as f32 + 0.587 * m[1] as f32 + 0.114 * m[2] as f32) / a } else { 0.5 };
+                let want = v * 2.0 - 1.0;
+                let pick = samples.iter().map(|(o, b)| (*o, b)).chain(std::iter::once((0.0f32, &base))).min_by(|a, b| (a.0 - want).abs().partial_cmp(&(b.0 - want).abs()).unwrap()).map(|(_, b)| b).unwrap();
+                row[x * 4..x * 4 + 4].copy_from_slice(&get(pick, gx, gy));
+            }
+        });
+        Ok(Some((out, op, bl)))
     }
 
     /// Time effects that sample the layer at other times: Force Motion Blur and
@@ -1616,6 +1827,22 @@ impl<'a> CompR<'a> {
             }
             lit = Some((plane, cam, post));
             out
+        } else if it.kind == ItemKind::Comp && ev.bool(&it.props, "collapse") && self.depth <= 16 {
+            // Collapse Transformations: the precomp's layers rasterized straight into this
+            // frame through the layer's transform (sharp at any scale, not cropped to its frame)
+            match it.src.as_deref().and_then(|s| self.rc.p.comp(s)) {
+                Some(c) => {
+                    let base = out_t.pre_concat(ex.mat).pre_concat(w.m);
+                    let ct = self.nested_time(it, c, tl, &ev);
+                    let owned = self.exposed_comp(c, it, &ev);
+                    let c = owned.as_ref().unwrap_or(c);
+                    let child = self.collapsed_child(it, c, base);
+                    let mut pm = Pixmap::new(self.ow.max(1) as u32, self.oh.max(1) as u32).ok_or_else(|| anyhow!("bad output size"))?;
+                    child.render_layers(ct, &mut pm)?;
+                    pixel::tighten(LayerBuf { pm: Pm::Owned(pm), x: 0, y: 0 }, fxm.max(0) + 2, clip)
+                }
+                None => None,
+            }
         } else {
             let m_out = out_t.pre_concat(ex.mat).pre_concat(w.m);
             self.render_2d(it, &ev, &x, tl, b, m_out, clip, scale, &mut pre_blurred)?
@@ -1631,11 +1858,12 @@ impl<'a> CompR<'a> {
         }
         // native effects
         if fx_enabled(it) && (it.fx.iter().any(|e| e.on) || it.grade.is_some() || it.pregrade.is_some()) {
-            let fcx = FxCtx { ev: &ev, scale, out_w: self.ow, out_h: self.oh, frame: (t * self.comp.fps).round() as i64, seed: x.seed };
+            let env = LayerEnv { cr: self, t, me: &it.id };
+            let fcx = FxCtx { ev: &ev, scale, out_w: self.ow, out_h: self.oh, frame: (t * self.comp.fps).round() as i64, seed: x.seed, env: Some(&env) };
             let m_out = out_t.pre_concat(ex.mat).pre_concat(w.m);
             // a leading blur may already have been applied at source resolution
             let pre = self.pre_grade(it);
-            let own: Vec<&Effect> = it.fx.iter().filter(|e| e.on).skip(pre_blurred as usize).filter(|e| !matches!(e.kind.as_str(), "crop" | "cornerpin" | "posterizetime" | "echo" | "warpstab" | "forcemblur" | "widetime" | "timedifference")).collect();
+            let own: Vec<&Effect> = it.fx.iter().filter(|e| e.on).skip(pre_blurred as usize).filter(|e| !matches!(e.kind.as_str(), "crop" | "cornerpin" | "posterizetime" | "echo" | "warpstab" | "forcemblur" | "widetime" | "timedifference" | "timewarp" | "timedisplacement")).collect();
             let shared = self.shared_grade(it);
             apply_fx_list(&[&pre[..], &own[..], &shared[..]], lbuf, &fcx, &it.masks, b, m_out, scale);
         }
@@ -2162,7 +2390,7 @@ impl<'a> CompR<'a> {
                 let pix = Effect { id: String::new(), kind: "pixelate".into(), on: true, props: [("size".to_string(), crate::model::anim::Anim::new(Val::N(s)))].into_iter().collect() };
                 let x = ExprCtx::default();
                 let ev = Ev::new(0.0, &x, self.vc(), &[]);
-                let fcx = FxCtx { ev: &ev, scale: self.sx, out_w: self.ow, out_h: self.oh, frame: 0, seed: 0 };
+                let fcx = FxCtx { ev: &ev, scale: self.sx, out_w: self.ow, out_h: self.oh, frame: 0, seed: 0, env: None };
                 effects::apply(&pix, &mut aa, &fcx);
                 effects::apply(&pix, &mut bb, &fcx);
                 let k = smoothstep(0.45, 0.55, pe as f64) as f32;
@@ -2176,7 +2404,7 @@ impl<'a> CompR<'a> {
                     let g = Effect { id: String::new(), kind: "glitch".into(), on: true, props: [("amount".to_string(), crate::model::anim::Anim::new(Val::N(peak as f64)))].into_iter().collect() };
                     let x = ExprCtx::default();
                     let ev = Ev::new(t, &x, self.vc(), &[]);
-                    let fcx = FxCtx { ev: &ev, scale: self.sx, out_w: self.ow, out_h: self.oh, frame: (t * self.comp.fps) as i64, seed: 77 };
+                    let fcx = FxCtx { ev: &ev, scale: self.sx, out_w: self.ow, out_h: self.oh, frame: (t * self.comp.fps) as i64, seed: 77, env: None };
                     effects::apply(&g, &mut aa, &fcx);
                 } else {
                     let col = tr.props.get("color").map(|v| v.color()).unwrap_or(Color::WHITE);
@@ -2274,7 +2502,7 @@ impl<'a> CompR<'a> {
                 let leak = Effect { id: String::new(), kind: "lightleak".into(), on: true, props: [("amount".to_string(), crate::model::anim::Anim::new(Val::N(peak as f64 * 0.95))), ("color".to_string(), col)].into_iter().collect() };
                 let x = ExprCtx::default();
                 let ev = Ev::new(t, &x, self.vc(), &[]);
-                let fcx = FxCtx { ev: &ev, scale: self.sx, out_w: self.ow, out_h: self.oh, frame: (t * self.comp.fps) as i64, seed: 11 };
+                let fcx = FxCtx { ev: &ev, scale: self.sx, out_w: self.ow, out_h: self.oh, frame: (t * self.comp.fps) as i64, seed: 11, env: None };
                 effects::apply(&leak, &mut aa, &fcx);
             }
             "burn" => {
@@ -2451,7 +2679,8 @@ impl<'a> CompR<'a> {
         let w = self.world(it, t, &ev, b);
         let mut lb = LayerBuf { pm: Pm::Owned(out.clone()), x: 0, y: 0 };
         let scale = self.sx.max(self.sy);
-        let fcx = FxCtx { ev: &ev, scale, out_w: self.ow, out_h: self.oh, frame: (t * self.comp.fps).round() as i64, seed: x.seed };
+        let env = LayerEnv { cr: self, t, me: &it.id };
+        let fcx = FxCtx { ev: &ev, scale, out_w: self.ow, out_h: self.oh, frame: (t * self.comp.fps).round() as i64, seed: x.seed, env: Some(&env) };
         let effect_m = self.out_t().pre_concat(w.m);
         if let Some(pr) = self.rc.probe.filter(|pr| pr.item == it.id) {
             capture_probe(pr, it, &lb, &ev, b, effect_m, scale);
@@ -2503,7 +2732,6 @@ impl<'a> CompR<'a> {
     }
 
     fn render(&self, t: f64, out: &mut Pixmap) -> Result<()> {
-        *self.scene.lock() = self.build_scene(t);
         let bg = self.comp.bg.to_premul_u8();
         if bg[3] > 0 {
             for px in out.data_mut().chunks_exact_mut(4) {
@@ -2512,6 +2740,13 @@ impl<'a> CompR<'a> {
         } else {
             out.fill(resvg::tiny_skia::Color::TRANSPARENT);
         }
+        self.render_layers(t, out)
+    }
+
+    /// Composites the comp's layers over what `out` already holds (its background,
+    /// or for a collapsed precomp drawn straight in, the parent's layers below).
+    fn render_layers(&self, t: f64, out: &mut Pixmap) -> Result<()> {
+        *self.scene.lock() = self.build_scene(t);
         let units = self.units(t);
         // Preserve Underlying Transparency needs the coverage of the layers below (the background excluded)
         let preserve = |u: &Unit| matches!(u, Unit::Single(it, _) if it.props.get("preserve").is_some_and(|a| a.v.bool()));
@@ -2521,9 +2756,23 @@ impl<'a> CompR<'a> {
         while start < units.len() {
             let end = units[start..].iter().position(|u| matches!(u, Unit::Adjust(..))).map(|p| start + p).unwrap_or(units.len());
             let group = &units[start..end];
-            let rendered: Vec<Result<Option<(LayerBuf, f32, String)>>> = if group.len() > 1 { group.par_iter().map(|u| self.render_unit(u, t)).collect() } else { group.iter().map(|u| self.render_unit(u, t)).collect() };
+            // collapsed precomps drawn straight onto the frame, in stacking order (not as one image)
+            let direct: Vec<Option<Transform>> = group
+                .iter()
+                .map(|u| match u {
+                    Unit::Single(it, None) if cover.is_none() => self.direct_collapse(it, t),
+                    _ => None,
+                })
+                .collect();
+            let render_one = |(i, u): (usize, &Unit)| if direct[i].is_some() { Ok(None) } else { self.render_unit(u, t) };
+            let rendered: Vec<Result<Option<(LayerBuf, f32, String)>>> = if group.len() > 1 { group.par_iter().enumerate().map(render_one).collect() } else { group.iter().enumerate().map(render_one).collect() };
             let mut rendered: Vec<Option<Result<Option<(LayerBuf, f32, String)>>>> = rendered.into_iter().map(Some).collect();
             for i in self.stacking_order(group, t) {
+                if let (Some(base), Unit::Single(it, _)) = (direct[i], &group[i]) {
+                    rendered[i].take();
+                    self.render_collapsed_onto(it, t, base, out)?;
+                    continue;
+                }
                 if let Some((mut lb, op, blend)) = rendered[i].take().unwrap()? {
                     if let Some(cv) = cover.as_mut() {
                         if preserve(&group[i]) {
@@ -2545,6 +2794,96 @@ impl<'a> CompR<'a> {
             }
         }
         Ok(())
+    }
+}
+
+/// A mix of two layer buffers: `a` toward `b` by `k` (0..1), over their union.
+fn mix_bufs(a: &LayerBuf, b: &LayerBuf, k: f32) -> LayerBuf {
+    let r = a.rect().union(&b.rect());
+    let mut out = LayerBuf::new(r.x, r.y, r.w as u32, r.h as u32).unwrap();
+    let ow = out.w() as usize;
+    let get = |lb: &LayerBuf, gx: i32, gy: i32| -> [f32; 4] {
+        let (lx, ly) = (gx - lb.x, gy - lb.y);
+        if lx < 0 || ly < 0 || lx >= lb.w() as i32 || ly >= lb.h() as i32 {
+            return [0.0; 4];
+        }
+        let i = ((ly * lb.w() as i32 + lx) * 4) as usize;
+        let d = lb.pm.get().data();
+        [d[i] as f32, d[i + 1] as f32, d[i + 2] as f32, d[i + 3] as f32]
+    };
+    out.pm.make_mut().data_mut().par_chunks_mut(ow * 4).enumerate().for_each(|(y, row)| {
+        for x in 0..ow {
+            let (gx, gy) = (x as i32 + r.x, y as i32 + r.y);
+            let (pa, pb) = (get(a, gx, gy), get(b, gx, gy));
+            for c in 0..4 {
+                row[x * 4 + c] = (pa[c] + (pb[c] - pa[c]) * k).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    });
+    out
+}
+
+/// What effects can read of the rest of the comp while one layer renders.
+struct LayerEnv<'r, 'a> {
+    cr: &'r CompR<'a>,
+    t: f64,
+    me: &'r str,
+}
+
+thread_local! {
+    /// How deep effects are reading other layers (a map that reads a map ...).
+    static FX_SRC_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+impl LayerEnv<'_, '_> {
+    fn item(&self, key: &str) -> Option<&Item> {
+        let k = key.trim();
+        self.cr.find_item(k).or_else(|| self.cr.comp.items().find(|i| i.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(k))))
+    }
+    /// The media and its time now for a layer or media id.
+    fn sound(&self, key: &str) -> Option<(&crate::model::project::AudioFeat, f64)> {
+        let p = self.cr.rc.p;
+        if let Some(f) = p.audio.get(key.trim()) {
+            return Some((f, self.t));
+        }
+        if let Some(it) = self.item(key) {
+            let m = it.src.as_deref()?;
+            let st = it.src_in + (self.t - it.start) * it.speed();
+            return Some((p.audio.get(m)?, st));
+        }
+        let m = p.media(key)?;
+        Some((p.audio.get(&m.id)?, self.t))
+    }
+}
+
+impl effects::FxEnv for LayerEnv<'_, '_> {
+    fn layer(&self, id: &str) -> Option<LayerBuf> {
+        let it = self.item(id)?;
+        if it.id == self.me || FX_SRC_DEPTH.with(|d| d.get()) >= 3 {
+            return None;
+        }
+        FX_SRC_DEPTH.with(|d| d.set(d.get() + 1));
+        let r = self.cr.render_item_at(it, self.t, &Extra::none());
+        FX_SRC_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+        r.ok().flatten().map(|(lb, op, _)| {
+            if op < 0.999 {
+                let mut lb = lb;
+                for v in lb.pm.make_mut().data_mut().iter_mut() {
+                    *v = (*v as f32 * op.clamp(0.0, 1.0)) as u8;
+                }
+                lb
+            } else {
+                lb
+            }
+        })
+    }
+    fn spectrum(&self, id: &str, avg: f64) -> Option<Vec<f32>> {
+        let (f, st) = self.sound(id)?;
+        Some(f.spectrum(st, avg))
+    }
+    fn waveform(&self, id: &str, span: f64, n: usize) -> Option<Vec<(f32, f32)>> {
+        let (f, st) = self.sound(id)?;
+        Some(f.waveform(st - span / 2.0, span, n))
     }
 }
 

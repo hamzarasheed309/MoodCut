@@ -20,7 +20,7 @@ pub enum SubKind {
 }
 
 impl SubKind {
-    fn from_prefix(c: char) -> Option<SubKind> {
+    pub(crate) fn from_prefix(c: char) -> Option<SubKind> {
         Some(match c {
             'f' => SubKind::Fx,
             'a' => SubKind::Afx,
@@ -288,6 +288,7 @@ impl<'a> Exec<'a> {
                     self.item_mut_at(l).off = truthy(v);
                     changed.push(format!("off={}", truthy(v)));
                 }
+                _ if it.kind == ItemKind::Comp && self.set_exposed(id, k, v)? => changed.push(format!("{k}={v}")),
                 "on" | "enabled" => {
                     self.item_mut_at(l).off = !truthy(v);
                     changed.push(format!("off={}", !truthy(v)));
@@ -325,7 +326,13 @@ impl<'a> Exec<'a> {
         let t = self.target(&spec)?;
         Self::no_audio_fx_animation(&t, &prop)?;
         let (sch, what) = self.target_schema(&t)?;
-        let p = find_in(&sch, &prop).ok_or_else(|| unknown_prop(&sch, &prop, &what))?;
+        // an Essential Property of a precomp instance (kf c5 Title 0:'One' 2:'Two')
+        let ess = if t.sub.is_none() && find_in(&sch, &prop).is_none() { self.exposed_prop(&t.item, &prop) } else { None };
+        let p = match &ess {
+            Some((_, p)) => *p,
+            None => find_in(&sch, &prop).ok_or_else(|| unknown_prop(&sch, &prop, &what))?,
+        };
+        let store = ess.as_ref().map(|(e, _)| e.key()).unwrap_or_else(|| p.name.to_string());
         if !p.anim {
             bail!("'{}' can't be keyframed (static property)", p.name);
         }
@@ -368,7 +375,7 @@ impl<'a> Exec<'a> {
             bail!("no keyframes given");
         }
         let def = schema::default_val(p, cx);
-        let anim = self.target_anim_mut(&t, p.name, def)?;
+        let anim = self.target_anim_mut(&t, &store, def)?;
         match mode {
             0 => anim.set_keys(keys.clone()),
             1 => {

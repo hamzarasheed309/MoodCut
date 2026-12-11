@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { easeSelected, gotoKey } from "../actions";
 import { api, type GfxDetail, type Vars } from "../gfx";
-import { catalog, comp, graphicEditor, mediaById, playhead, refresh, refreshHistory, refreshLogs, run, selectedItem, selection, setPlayhead, toast } from "../store";
+import { catalog, comp, graphicEditor, mediaById, playhead, project, refresh, refreshHistory, refreshLogs, run, selectedItem, selection, setPlayhead, toast } from "../store";
 import type { Anim, Effect, Item, Media, PDef, Val } from "../types";
 import { fmtNum, isAnimated, kindColor, q, staticVal, valToScript } from "../util";
 import { NumField, TextField } from "./Controls";
@@ -55,9 +55,17 @@ function PropRow({ p, a, target, item }: { p: PDef; a: Anim | undefined; target:
   } else {
     ctl = <input value={String(v)} onChange={(e) => set(q((e.target as HTMLInputElement).value))} onKeyDown={(e) => e.stopPropagation()} />;
   }
+  // right-click a property name: publish it as an Essential Property of this comp
+  const expose = (e: MouseEvent) => {
+    e.preventDefault();
+    const c = comp.value;
+    if (!c || target.startsWith("@")) return;
+    const name = prompt(`Expose ${target}.${p.name} as an Essential Property of ${c.name} (one word):`, p.name.charAt(0).toUpperCase() + p.name.slice(1));
+    if (name) run(`comp expose ${c.id} ${target}.${p.name} as=${name.replace(/[^A-Za-z0-9_]/g, "")}`);
+  };
   return (
-    <div class="row" title={p.desc}>
-      <label>{p.name}</label>
+    <div class="row" title={`${p.desc}\nRight-click the name: expose it as an Essential Property`}>
+      <label onContextMenu={expose}>{p.label || p.name}</label>
       <div class="ctl">{ctl}</div>
       {p.anim ? (
         <span class="kf-nav">
@@ -87,6 +95,40 @@ function PropRow({ p, a, target, item }: { p: PDef; a: Anim | undefined; target:
         <span />
       )}
     </div>
+  );
+}
+
+/** Essential Properties of a precomp layer: the values its comp published (comp expose), set on this copy. */
+function EssentialGroup({ item }: { item: Item }) {
+  const cat = catalog.value;
+  const c = project.value?.comps.find((x) => x.id === item.src);
+  if (!cat || !c?.exposed?.length) return null;
+  const inner = (id: string) => c.tracks.flatMap((t) => t.items).find((i) => i.id === id);
+  const kindProps: Record<string, string> = { clip: "clip", text: "text", solid: "solid", comp: "comp", camera: "camera", light: "light" };
+  return (
+    <Group title="Essential Properties">
+      {c.exposed.map((e) => {
+        const it = inner(e.item);
+        if (!it) return null;
+        let base: PDef | undefined;
+        let cur: Val | undefined;
+        if (!e.sub && e.prop === "text") {
+          base = { name: "text", type: "str", def: it.text || "", anim: true, desc: "Text" } as PDef;
+          cur = it.text || "";
+        } else if (e.sub) {
+          const s = [...(it.fx || []), ...(it.shapes || []), ...(it.masks || []), ...(it.anims || [])].find((x) => x.id === e.sub);
+          const defs = s ? [...(cat.effects.find((f) => f.name === s.kind)?.params || []), ...(cat.shape_kinds.find((k) => k.name === s.kind)?.params || []), ...(cat.props.shape || [])] : [];
+          base = defs.find((d) => d.name === e.prop);
+          cur = staticVal(s?.props?.[e.prop]);
+        } else {
+          base = [...(cat.props[kindProps[it.kind]] || []), ...cat.props.layer].find((d) => d.name === e.prop);
+          cur = staticVal(it.props?.[e.prop]);
+        }
+        if (!base) return null;
+        const p: PDef = { ...base, name: e.name, label: e.name, def: cur ?? base.def, desc: `${e.item}${e.sub ? "." + e.sub : ""}.${e.prop} inside ${c.name}: ${base.desc}` };
+        return <PropRow key={e.name} p={p} a={item.props?.["@" + e.name]} target={item.id} item={item} />;
+      })}
+    </Group>
   );
 }
 
@@ -619,6 +661,7 @@ export function Inspector() {
         )}
       </Group>
       {it.kind === "clip" && media?.gfx && <GraphicGroup key={media.id} item={it} media={media} />}
+      {it.kind === "comp" && <EssentialGroup item={it} />}
       {it.kind === "text" && (
         <Group title="Text">
           <textarea

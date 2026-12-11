@@ -20,7 +20,8 @@ pub const TOPICS: &[(&str, &str)] = &[
     ("masks", "After Effects masks, Resolve windows and qualifiers, roto vertices, matte finesse, matte view, keying"),
     ("tracking", "mask, point, planar (perspective) and 3D camera tracking, the Warp Stabilizer"),
     ("layers", "After Effects layer stack: layer comps, order, switches (solo, shy, lock, guide, preserve transparency, fx), parenting, links (pick whip), expression controls"),
-    ("mograph", "After Effects motion graphics: 3D type with extrusion, lights and shadows, camera rigs and depth of field, particles and generators, text range selectors, shape path operators, puppet pins"),
+    ("vfx", "native effects people see in current videos (glitch hits, zoom/whip/spin transitions, neon/chrome/hologram type, film/VHS/CRT looks, synthwave, visualizers, shatter, dust...) in one line each, how each is built and how to combine effects, layers and comps without HTML"),
+    ("mograph", "After Effects motion graphics: 3D type with extrusion, lights and shadows, camera rigs and depth of field, particles and generators, simulations, audio-reactive graphics, text range selectors, shape path operators, puppet pins"),
     ("grade", "DaVinci Resolve color page: nodes, primaries, wheels, curves, warper, qualifiers, windows, color management, groups, match"),
     ("mix", "buses, sends, automation, processors, repair, audio scopes, stems"),
     ("voice", "AI voice-over with ElevenLabs: library and cloned voices, clone, speak, models, delivery, takes"),
@@ -136,6 +137,11 @@ AFTER EFFECTS (help layers, 3d, mograph)
  comp new 'Motion' 1920x1080 30 layers (new layers stack on top)   layer list   layer <ids> up|down|front|back|to=N   layer <ids> solo=1 shy=1 lock=1 guide=1 preserve=1 effects=0
  light [type=spot|point|parallel|ambient] [shadows=1] | light rig=studio|dramatic|soft|sun   3D layers: 3d=1 extrude=60 castShadows=on autoOrient=camera; camera dof=1 focus= aperture=
  link <ids> <prop> to=l1.rot [mult= add=] (pick whip)   fx <id> slider|point|checkbox (expression controls)   fx <id> particles|lightsweep|lightning|puppet|sphere|pageturn ... (help effects)
+ comp list | comp tree | comp open <precomp> | comp dup|del|trim s2   precomp <ids> [full] | precomp <clip> leave   set <precomp> collapse=1 reverse=1 hold=1 fps=12
+ comp expose s2 t1.text as=Title (Essential Properties) -> set <precomp layer> Title='Hi'   audiokeys <music> bands=3 (Convert Audio to Keyframes)   fx <id> displacemap map=<layer> (layer maps)
+VFX (help vfx: current effects built from layers and effects, no HTML)
+ vfx list   vfx glitch|flash|zoom|whip|spin|leak|filmburn at=<cut>   vfx neon|chrome|glitchtext|hologram|firetext|liquid|scribble [text=|<text layer>]   vfx title3d text=
+ vfx film|vhs|crt|dreamy|cyberpunk|noir|comic|duotone|print [layers]   vfx shatter|disintegrate|ink|blurreveal <layer>   vfx meshgradient|retrogrid|embers|bokeh|hyperspace|visualizer layer=<music>|hud|orb
 MACROS (see help macros)
  autocut silence|scenes <clip>   captions <clip> [style=]   montage m1,m2 music=<m|clip> [beats=2]   beats <music>
  reframe 9:16 [mode=blur|fill|fit]   keep <media> 0-12.5,15-30   title <template> [params]
@@ -308,7 +314,18 @@ Links (pick whip): link <ids> <prop> to=<layer.prop | layer.fN | fN> [mult=] [ad
 Expression controls: fx <layer> slider | anglecontrol | checkbox | colorcontrol | point | dropdown options='Small,Big' | layercontrol: values to drive many properties from one place (help expr).
 Track mattes: matte <layer> <matteLayer> alpha|alphainv|luma|lumainv (the matte layer hides). Precompose: precomp <ids> name='Group'. Sequence Layers: stagger <ids> seq [overlap=0.5].
 Time: in and out points are the layer's start and end (trim, move, cut, speed, fit, time remap with kf remap). Layer styles are effects: shadow, innershadow, outerglow, innerglow, bevel, satin, stroke, fill, gradient.
-More: help 3d (cameras, lights, materials, extrusion), help mograph (motion graphics recipes), help effects (the full effect list), help tools (the rest of the Premiere / After Effects tools).";
+COMPOSITIONS (After Effects comps; ids s1, s2 ...): comp new 'Badge' 1080x1080 30 [layers] [dur=] [bg=] makes and opens one | comp use s2 (or comp open <precomp layer>: Open Layer Source) | comp main s2 |
+ comp set s2 name= size= fps= dur= bg= shutter= work=2-8 layers=1 | comp list (sizes, lengths, where each is nested, its Essential Properties) | comp tree [s1] (the Flowchart: what nests in what) |
+ comp dup s2 [name=] (a copy with new layer ids) | comp del s2 | comp trim s2 [to=work|content] (Trim Comp to Work Area / to its layers).
+ Nest: add s2 [V3] at= (a comp is footage of another comp) | precomp <ids> [name=] (Pre-compose: Move all attributes; the precomp spans the layers) | precomp <ids> full (keeps the comp's whole length) |
+ precomp <clip> leave (Leave all attributes: the clip's transform, effects, masks and timing stay on the new precomp layer; the precomp is the source's size and length).
+ On a precomp layer: speed= remap (time remap: kf c9 remap 0:0 2:4) reverse=1 (Time-Reverse) hold=1 (Freeze Frame) fps=12 (Preserve Frame Rate: the precomp steps at 12 fps) fit=fit|fill|stretch|none,
+ collapse=1 (Collapse Transformations / Continuously Rasterize: the precomp's layers draw straight into this comp through the layer's transform: not cropped to the precomp's frame,
+ type and shapes sharp at any scale, and with no effects, masks or matte on the precomp layer their blend modes reach the layers below; a 3D precomp layer is still drawn as one plane).
+ Essential Properties (Essential Graphics / master properties: one precomp, many versions): comp expose s2 t1.text as=Title | comp expose s2 g1.s1.fill as=Accent | comp expose s2 t1.f2.color as=Glow |
+ comp expose s2 c3.opacity as=Photo; then every precomp layer of s2 sets its own: set c9 Title='Hello' Accent=#ff3366 | kf c9 Title 0:'One' 2:'Two' | comp props s2 lists them | comp unexpose s2 Title|all.
+ Make a template: build it in its own comp, expose what changes, then add s2 as many times as needed and set each copy (help vfx shows effects to build with).
+More: help 3d (cameras, lights, materials, extrusion), help mograph (motion graphics recipes), help vfx (current effects and how to combine them), help effects (the full effect list), help tools (the rest of the Premiere / After Effects tools).";
 
 const MOGRAPH: &str = "Motion graphics the After Effects way, all as script: every value can be keyframed (kf), eased (ease <ids> all easy) and linked (link / expr).
 1 COMP: comp new 'Promo' 1920x1080 30 layers (layers stack like After Effects; help layers). Background: solid #0b0d12, or a solid with fx fourcolor | fractal | cellpattern | gradient.
@@ -322,8 +339,21 @@ const MOGRAPH: &str = "Motion graphics the After Effects way, all as script: eve
 6 DISTORT AND STYLIZE: puppet (pins='.5,.15 .5,.5 .5,.85', then kf <id>.fN d1 0:0,0 1:60,-40), sphere (globes: kf <id>.fN rotY 0:0 10:360), cylinder, pageturn (kf fold from a corner), warp (arc, flag, wave, fisheye ...), spherize, magnify, displacemap, tiler, flomotion;
  roughen (torn edges), cartoon, brushstrokes, glass, plastic, hextile, scatter, halftone; layer styles: shadow, innershadow, outerglow, innerglow, bevel, satin, stroke.
 7 TIMING: ease everything (ease <ids> all easy, or @outExpo on keys), stagger <ids> by=0.08, secondary motion by links (link t3 rot to=l1.rot mult=0.5), motion blur on fast moves (mblur=1, forcemblur for movement inside precomps), posterizetime for a stop-motion feel.
-8 VERIFY: preview n=12 to judge the moves, preview t=<moment> width=1280 for detail, check before rendering. Alpha deliveries: render preset=prores4444 or mov-alpha.
-Not available (say so plainly): imported 3D models (OBJ, GLB), Roto Brush AI, Content-Aware Fill, Liquify brushing, audio-spectrum generators; the closest routes are extruded type and shapes, masks with tracking, and HTML graphics (the graphic tool can run three.js).
+8 AUDIO-REACTIVE: audiokeys <music clip> bands=3 (Convert Audio to Keyframes: a null with sliders f1 both channels, f2 left, f3 right, f4 bass, f5 mids, f6 treble, 0-100) then link anything to it:
+ link t5 scale to=<null>.f4 mult=0.004 add=1 | link c6.f2 intensity to=<null>.f1 mult=0.02. Draw the sound: fx <solid> audiospectrum audio=<music> shape=line|circle bands=64 display=bars|lines|dots side=a|b|ab,
+ fx <solid> audiowaveform audio=<music> span=0.4 display=lines|bars|dots (the sound is measured the first time; vfx visualizer builds a full one).
+9 SIMULATIONS: shatter (pattern=glass, at= the break), carddance (a grid of cards driven by a gradient layer: map=), caustics, waveworld (a wave height map for displacemap/caustics map=), pixelpolly,
+ scatterize (dust disintegration), ballaction, drizzle, hair, mercury, bubbles/foam, particles. Distortions: liquify strokes='push x,y dx,dy r; twirl x,y deg r' (animate amount), meshwarp moves='1,1:20,-10',
+ bezierwarp, bendit, bender, blobbylize (liquid metal), griddler, ripplepulse, slant, smear, basic3d, environment (chrome reflections), vrconverter / vrrotate / vrplane (360 video).
+10 LAYER MAPS: effects read another layer where it sits (keep the map layer off=1 or below): displacemap map=, gradientwipe map= (Image Wipe), compoundblur map=, glass map=, carddance map=, caustics map=,
+ timedisplacement map=, blend with=, calculations with=, compoundarithmetic with=, setmatte from=, colorlink from=, texturize map=, differencematte plate=, matchgrain from=.
+11 CLEANUP: contentfill area=m1 method=edge|surface|object (remove an object inside a tracked mask), wireremoval a= b=, rotobrush fg='x,y ..' bg='x,y ..' (a color-model Roto Brush: link the points to tracked nulls),
+ refinematte (smooth, feather, choke, decontaminate), diffkey (color difference key), differencematte (clean plate).
+12 VERIFY: preview n=12 to judge the moves, preview t=<moment> width=1280 for detail, check before rendering. Alpha deliveries: render preset=prores4444 or mov-alpha.
+Ready-made combinations of all this (glitch hits, transitions, type treatments, looks, backgrounds): help vfx.
+Not available (say so plainly): imported 3D models (OBJ, GLB, C4D); Roto Brush and Content-Aware Fill here are not Adobe's AI (color-model segmentation and edge/patch fills: fine for clean
+ backgrounds and small objects, not for hair against busy scenes or large moving objects); 3D channel effects for multipass EXR renders. Closest routes: extruded type and shapes, masks with tracking,
+ and HTML graphics (the graphic tool can run three.js).
 Example (a 3D title):
 comp new 'Title' 1920x1080 30 layers
 solid #07080c
@@ -432,7 +462,8 @@ pub fn help(topic: &str) -> String {
             s
         }
         "tracking" | "track" | "tracker" | "camtrack" | "camera-tracking" | "3dtrack" | "planar" | "stabilize" | "stabilizer" | "warpstabilizer" => TRACKING.to_string(),
-        "layers" | "layer" | "stack" | "switches" | "pickwhip" | "link" | "links" | "controls" => LAYERS.to_string(),
+        "layers" | "layer" | "stack" | "switches" | "pickwhip" | "link" | "links" | "controls" | "comps" | "comp" | "compositions" | "precomp" | "precomps" | "essential" | "essentialgraphics" | "collapse" => LAYERS.to_string(),
+        "vfx" | "looks" | "effectsguide" | "trends" | "combos" | "combinations" | "presets-vfx" | "native" | "effectdesign" => crate::ops::vfx::help(),
         "mograph" | "motiongraphics" | "motion-graphics" | "aftereffects-3d" | "particles" | "generators" => MOGRAPH.to_string(),
         "grade" | "grades" | "grading-nodes" | "node" | "nodes" | "resolve" | "matching" | "match" | "stills" | "colormanagement" => GRADE.to_string(),
         "mix" | "mixing" | "mixer" | "buses" | "bus" => MIX.to_string(),

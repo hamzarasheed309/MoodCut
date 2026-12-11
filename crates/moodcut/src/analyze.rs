@@ -24,7 +24,68 @@ pub const KINDS: &[(&str, &str)] = &[
     ("camtrack", "3D camera solve: camera path, focal length and 3D track points (run it with the camtrack verb)"),
     ("planar", "planar (perspective) track of a region (run it with track ... mode=perspective)"),
     ("stabilize", "Warp Stabilizer motion analysis: the camera's motion frame to frame (run it with the stabilize verb)"),
+    ("audio", "audio-reactive data: 32-band spectrum and stereo levels per frame, waveform (made for you by audiospectrum, audiowaveform and audiokeys)"),
 ];
+
+/// Audio-reactive features of a file's sound (first 10 minutes): a 32-band log
+/// spectrum and stereo peak levels at 30 fps, and a 400/s waveform envelope.
+pub fn audio_features(pcm: &[[f32; 2]]) -> Value {
+    use rayon::prelude::*;
+    const SR: f64 = 48000.0;
+    const FPS: f64 = 30.0;
+    const N: usize = 2048;
+    const BANDS: usize = 32;
+    let hop = (SR / FPS) as usize;
+    let frames = pcm.len().div_ceil(hop).max(1);
+    let edges: Vec<usize> = (0..=BANDS).map(|b| ((30.0f64 * (16000.0f64 / 30.0).powf(b as f64 / BANDS as f64)) * N as f64 / SR).round() as usize).collect();
+    let db = |v: f64| ((v.max(1e-9).log10() * 20.0 + 60.0) / 60.0 * 255.0).clamp(0.0, 255.0) as u8;
+    let rows: Vec<(Vec<u8>, [u8; 2])> = (0..frames)
+        .into_par_iter()
+        .map(|f| {
+            let c = f * hop + hop / 2;
+            let mut re: Vec<f64> = (0..N)
+                .map(|i| {
+                    let k = (c + i) as i64 - (N / 2) as i64;
+                    let s = if k >= 0 { pcm.get(k as usize).map(|s| (s[0] + s[1]) as f64 * 0.5).unwrap_or(0.0) } else { 0.0 };
+                    s * (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / N as f64).cos())
+                })
+                .collect();
+            let mut im = vec![0.0; N];
+            crate::render::audio_scope::fft(&mut re, &mut im);
+            let spec: Vec<u8> = (0..BANDS)
+                .map(|b| {
+                    let (lo, hi) = (edges[b].max(1), edges[b + 1].max(edges[b].max(1) + 1).min(N / 2));
+                    let m = (lo..hi).map(|k| (re[k] * re[k] + im[k] * im[k]).sqrt()).fold(0.0, f64::max);
+                    db(m / (N as f64 / 4.0))
+                })
+                .collect();
+            let w = &pcm[(f * hop).min(pcm.len())..((f + 1) * hop).min(pcm.len())];
+            let pk = |ch: usize| w.iter().map(|s| s[ch].abs() as f64).fold(0.0, f64::max);
+            (spec, [db(pk(0)), db(pk(1))])
+        })
+        .collect();
+    let mut spec = Vec::with_capacity(frames * BANDS);
+    let mut level = Vec::with_capacity(frames * 2);
+    for (s, l) in rows {
+        spec.extend(s);
+        level.extend(l);
+    }
+    let wrate = 400.0;
+    let wh = (SR / wrate) as usize;
+    let mut wave = vec![];
+    for c in pcm.chunks(wh) {
+        let (mut lo, mut hi) = (0.0f32, 0.0f32);
+        for s in c {
+            let m = (s[0] + s[1]) * 0.5;
+            lo = lo.min(m);
+            hi = hi.max(m);
+        }
+        wave.push((lo.clamp(-1.0, 1.0) * 127.0 + 128.0).round() as u8);
+        wave.push((hi.clamp(-1.0, 1.0) * 127.0 + 128.0).round() as u8);
+    }
+    let b = crate::model::project::b64::encode;
+    json!({"fps": FPS, "bands": BANDS, "spec": b(&spec), "level": b(&level), "wrate": wrate, "wave": b(&wave), "dur": pcm.len() as f64 / SR})
+}
 
 fn ffargs(v: &[&str]) -> Vec<String> {
     v.iter().map(|s| s.to_string()).collect()
@@ -601,6 +662,13 @@ pub fn run(ff: &Ff, path: &str, dur: f64, kind: &str, opts: &BTreeMap<String, St
         "planar" => planar(ff, path, dur, opts),
         "camtrack" | "camera" | "3dtrack" => camtrack(ff, path, dur, opts),
         "stabilize" | "warpstab" | "stabilise" => stabilize(ff, path, dur, opts),
+        "audio" | "reactive" | "audiofeatures" => {
+            let pcm = crate::render::audio_scope::decode_file(ff, path, 0.0, if dur > 0.0 { dur.min(600.0) } else { 600.0 })?;
+            if pcm.is_empty() {
+                bail!("no audio in {path}");
+            }
+            Ok(audio_features(&pcm))
+        }
         "trace" => trace(ff, path, opts),
         "audiostats" | "noise" | "spectrum" | "dynamics" => {
             let t0 = f("t0", 0.0).max(0.0);

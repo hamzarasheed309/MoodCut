@@ -105,6 +105,8 @@ export interface Comp {
   work?: [number, number];
   /** an After Effects comp: every layer on its own track, new layers on top */
   layers?: boolean;
+  /** Essential Properties: layer properties every nested instance sets on its own */
+  exposed?: { name: string; item: string; sub?: string; prop: string }[];
 }
 
 export interface Media {
@@ -172,6 +174,8 @@ export interface PDef {
   max: number | null;
   anim: boolean;
   desc: string;
+  /** shown instead of the name (Essential Properties) */
+  label?: string;
 }
 
 export interface FxDef {
@@ -184,7 +188,18 @@ export interface FxDef {
   params: PDef[];
 }
 
+/** A one-line native effect build (vfx). */
+export interface VfxDef {
+  name: string;
+  group: string;
+  desc: string;
+  params: string;
+  how: string;
+  needs: "layer" | "optional" | "none";
+}
+
 export interface Catalog {
+  vfx?: VfxDef[];
   effects: FxDef[];
   audio_effects: FxDef[];
   transitions: FxDef[];

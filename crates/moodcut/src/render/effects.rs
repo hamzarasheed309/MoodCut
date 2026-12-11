@@ -18,6 +18,29 @@ pub struct FxCtx<'a> {
     pub out_h: i32,
     pub frame: i64,
     pub seed: u64,
+    /// The rest of the comp, for effects that read another layer or a sound.
+    pub env: Option<&'a dyn FxEnv>,
+}
+
+/// What effects can read besides their own layer (After Effects' layer popups):
+/// another layer of the comp right now, and the sound of a layer.
+pub trait FxEnv: Sync {
+    /// Another layer (id or name) rendered now into output px, with its transform, masks and effects.
+    fn layer(&self, id: &str) -> Option<LayerBuf>;
+    /// A layer's (or media's) sound now: 32 log bands 30 Hz - 16 kHz, 0..1, averaged over `avg` seconds.
+    fn spectrum(&self, id: &str, avg: f64) -> Option<Vec<f32>>;
+    /// A layer's sound as `n` (min, max) pairs (-1..1) over `span` seconds centered on now.
+    fn waveform(&self, id: &str, span: f64, n: usize) -> Option<Vec<(f32, f32)>>;
+}
+
+/// Another layer for an effect parameter naming one (`map=c3`); None when unset or missing.
+pub fn layer_param(cx: &FxCtx, ev: &Ev, p: &crate::model::project::Props, key: &str) -> Option<LayerBuf> {
+    let id = ev.str(p, key);
+    let id = id.trim();
+    if id.is_empty() || id == "none" {
+        return None;
+    }
+    cx.env?.layer(id)
 }
 
 fn params_ev<'a>(cx: &FxCtx<'a>, def: &'static schema::EffectDef) -> Ev<'a> {
@@ -303,7 +326,10 @@ pub fn apply(e: &Effect, lb: &mut LayerBuf, cx: &FxCtx) {
     }
     let ev = params_ev(cx, def);
     let p = &e.props;
-    if super::fx_color::apply(def.name, &ev, p, lb.pm.make_mut())
+    if super::fx_more::apply_mapped(def.name, &ev, p, lb, cx)
+        || super::fx_more::apply(def.name, &ev, p, lb, cx)
+        || super::fx_sim::apply(def.name, &ev, p, lb, cx)
+        || super::fx_color::apply(def.name, &ev, p, lb.pm.make_mut())
         || super::fx_distort::apply(def.name, &ev, p, lb, cx)
         || super::fx_stylize::apply(def.name, &ev, p, lb, cx)
         || super::fx_ae::apply(def.name, &ev, p, lb, cx)

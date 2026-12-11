@@ -44,10 +44,15 @@ impl<'a> Exec<'a> {
     // ------------------------------------------------------------ precomp
 
     pub fn c_precomp(&mut self, a: &mut A) -> Result<()> {
-        let spec = a.shift().ok_or_else(|| anyhow!("precomp <ids> [name=]"))?;
+        let spec = a.shift().ok_or_else(|| anyhow!("precomp <ids> [name=] [leave] [full]"))?;
         let name = a.take(&["name"]);
         let alias = a.take(&["as"]);
+        let leave = a.flag("leave") || a.take(&["attributes", "attrs"]).is_some_and(|v| v.eq_ignore_ascii_case("leave"));
+        let full = a.flag("full") || a.take(&["span"]).is_some_and(|v| matches!(v.to_ascii_lowercase().as_str(), "full" | "comp" | "all"));
         let ids = self.targets(&spec)?;
+        if leave {
+            return self.precomp_leave(&ids, name, alias);
+        }
         let ci = self.ci();
         let mut t0 = f64::INFINITY;
         let mut t1: f64 = 0.0;
@@ -67,6 +72,11 @@ impl<'a> Exec<'a> {
                     lowest = Some((TrackKind::Video, idx));
                 }
             }
+        }
+        if full {
+            // keep the comp's whole length: the layers stay at their times
+            t0 = 0.0;
+            t1 = t1.max(self.comp().duration());
         }
         let (w, h, fps) = (self.comp().w, self.comp().h, self.comp().fps);
         let cid = self.p.next_comp_id();
@@ -107,6 +117,60 @@ impl<'a> Exec<'a> {
         self.place(it, &tid, Mode::Strict)?;
         self.note(format!("+{cid} '{cname}' with {} item(s); +{nid} nested on {tid} {}-{}", ids.len(), fmt_t(t0), fmt_t(t1)));
         self.created.push(nid);
+        Ok(())
+    }
+
+    /// Pre-compose with "Leave all attributes": one clip goes into a comp the size and
+    /// length of its source; the new precomp layer keeps the clip's place, timing,
+    /// transform, effects, masks, matte and parent.
+    fn precomp_leave(&mut self, ids: &[String], name: Option<String>, alias: Option<String>) -> Result<()> {
+        let [id] = ids else { bail!("precomp ... leave takes one clip (Leave all attributes); several layers move into the precomp with their attributes (precomp without leave)") };
+        let l = self.relocate(id)?;
+        let it = self.item_at(l).clone();
+        if it.kind != ItemKind::Clip {
+            bail!("{id}: Leave all attributes is for footage clips; a {} moves into the precomp (precomp {id})", it.kind.name());
+        }
+        let m = self.p.media(it.src.as_deref().unwrap_or("")).ok_or_else(|| anyhow!("{id} has no media"))?.clone();
+        if !m.is_visual() {
+            bail!("{id} is audio only");
+        }
+        let (w, h) = (((m.w.max(2) + 1) / 2 * 2), ((m.h.max(2) + 1) / 2 * 2));
+        let fps = self.comp().fps;
+        let dur = if m.dur > 0.0 { m.dur } else { it.src_in + it.dur * it.speed() };
+        let cid = self.p.next_comp_id();
+        let cname = name.unwrap_or_else(|| format!("{} Comp", m.name));
+        let mut nc = Comp::new(&cid, &cname, w, h, fps);
+        nc.bg = crate::model::value::Color::TRANSPARENT;
+        nc.dur = Some(dur);
+        // inside: the whole source at its own size, nothing applied
+        let mut inner = Item::new(self.p.next_item_id(ItemKind::Clip), ItemKind::Clip, 0.0, dur);
+        inner.src = it.src.clone();
+        inner.props.insert("fit".into(), crate::model::anim::Anim::new(crate::model::value::Val::S("none".into())));
+        if let Some(a) = it.props.get("input") {
+            inner.props.insert("input".into(), a.clone());
+        }
+        nc.tracks[0].items.push(inner);
+        self.p.comps.push(nc);
+        // outside: the same layer, now showing the precomp (speed and in-point carry over)
+        let li = self.relocate(id)?;
+        let outer = self.item_mut_at(li);
+        outer.kind = ItemKind::Comp;
+        outer.src = Some(cid.clone());
+        let id_new = outer.id.clone();
+        for k in ["reverse", "interp", "input", "fadeIn", "fadeOut", "fadeCurve", "pan"] {
+            outer.props.remove(k);
+        }
+        if outer.props.get("fit").is_some_and(|f| f.v.str() == "blur") {
+            outer.props.insert("fit".into(), crate::model::anim::Anim::new(crate::model::value::Val::S("fit".into())));
+        }
+        if !outer.props.contains_key("fit") {
+            outer.props.insert("fit".into(), crate::model::anim::Anim::new(crate::model::value::Val::S("fit".into())));
+        }
+        if let Some(al) = alias {
+            outer.name = Some(al);
+        }
+        self.note(format!("+{cid} '{cname}' {w}x{h} with the source of {id}; {id_new} now shows it (attributes left on the layer)"));
+        self.created.push(id_new);
         Ok(())
     }
 

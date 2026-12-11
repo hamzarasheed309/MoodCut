@@ -7,6 +7,8 @@ pub mod ffmpeg;
 pub mod fx_ae;
 pub mod fx_color;
 pub mod fx_gen;
+pub mod fx_more;
+pub mod fx_sim;
 pub mod fx_distort;
 pub mod fx_stylize;
 pub mod gpu;
